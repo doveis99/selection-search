@@ -13,8 +13,8 @@ const ID_B = '22222222-2222-4222-8222-222222222222';
 // A tiny stand-in for the image apis of the service worker. Blobs of the type
 // image/svg+xml can't be decoded, like in a real service worker.
 class FakeCanvas {
-    constructor(width, height) {this.width = width; this.height = height;}
-    getContext() {return {drawImage() {}, fillRect() {}};}
+    constructor(width, height) {this.width = width; this.height = height; this.draws = []; FakeCanvas.created.push(this);}
+    getContext() {return {drawImage: (...args) => this.draws.push(args), fillRect() {}};}
     async convertToBlob({type}) {return new Blob(['canvas'], {type});}
 }
 
@@ -24,7 +24,10 @@ function harness({options = {}, sessionFails = false} = {}) {
         notifications: [], injected: [], created: [], updated: [], fetched: [], now: 1000000, sessionFails, executeFails: false,
         // Answers of fetch() for urls that are not data urls
         remote: {}, captureFails: false, clipboardFails: false,
+        // The "page" functions of the overlay, the debugger and the canvases that were made
+        page: null, pageCalls: [], shots: 0, debuggerGranted: false, debuggerFails: false, debuggerCalls: [], canvases: [],
     };
+    FakeCanvas.created = state.canvases;
     const sessionStorage = {
         async get(keys) {
             const result = {};
@@ -63,16 +66,36 @@ function harness({options = {}, sessionFails = false} = {}) {
             runtime: {lastError: undefined},
             storage: {session: sessionStorage, local: {get(key, callback) {callback({});}, set() {}}},
             notifications: {create: details => state.notifications.push(details)},
+            permissions: {async contains() {return state.debuggerGranted;}},
+            debugger: {
+                async attach(target) {
+                    state.debuggerCalls.push(['attach', target.tabId]);
+                    if (state.debuggerFails) throw new Error('Another debugger is already attached');
+                },
+                async sendCommand(target, method, params) {
+                    state.debuggerCalls.push([method, params]);
+                    return {data: 'AAAA'};
+                },
+                async detach(target) {state.debuggerCalls.push(['detach', target.tabId]);},
+            },
             scripting: {
                 async executeScript(details) {
                     if (state.executeFails) throw new Error('Cannot access a chrome:// URL');
                     state.injected.push(details);
+                    if (details.func && details.func.name !== 'writeImageToClipboard' && state.page) {
+                        const [name, args] = details.args;
+                        state.pageCalls.push([name, ...args]);
+                        return [{frameId: 0, result: await state.page(name, ...args)}];
+                    }
                     if (details.func) return [{frameId: 0, result: !state.clipboardFails}];
                 },
             },
             tabs: {
                 async captureVisibleTab() {
                     if (state.captureFails) throw new Error('Cannot capture');
+                    // No waiting for the quota of Chrome in the tests
+                    state.now += 1000;
+                    state.shots++;
                     return 'data:image/png;base64,AAAA';
                 },
                 async create(properties) {
@@ -93,7 +116,7 @@ function harness({options = {}, sessionFails = false} = {}) {
         saveCaptureTask, getCaptureTask, deleteCaptureTask, purgeCaptureTasks, getCaptureTaskForSender,
         finishCaptureTask, openCaptureTarget, getLensTask, CAPTURE_TASK_TTL,
         isImageSourceUrl, loadSourceImage, startImageCapture, processCaptureSubmit, processCaptureCopy,
-        processCaptureOpenTarget
+        processCaptureOpenTarget, sanitizeElementArea, prepareCaptureImage
     })`, context);
     return {...api, state, session};
 }
@@ -510,4 +533,105 @@ test('the extension opens the link when the page could not', async () => {
 
     await assert.rejects(h.processCaptureOpenTarget({taskId: ID_B}, sender), err => err.captureMessage === 'capture_error_failed');
     assert.equal(h.state.created.length, 1);
+});
+
+
+// A page of 200 x 100 css pixels that can't be scrolled further than maxScroll
+const PAGE = {scrollX: 0, scrollY: 0, clientWidth: 200, clientHeight: 100, devicePixelRatio: 1};
+const scrollingPage = maxScroll => async (name, y) => name === 'scroll' ? {scrollX: 0, scrollY: Math.min(y, maxScroll)} : true;
+const elementRequest = fields => submitRequest({
+    rect: {x: 0, y: 50, width: 200, height: 50}, viewport: {width: 200, height: 100},
+    element: {x: 0, y: 50, width: 200, height: 250}, page: PAGE, ...fields,
+});
+// The source and target rows of every piece that was drawn
+const pieces = canvas => canvas.draws.map(([, sx, sy, sw, sh, dx, dy]) => [sx, sy, sw, sh, dx, dy]);
+
+test('the whole area of an element is validated', () => {
+    const h = harness();
+    const area = h.sanitizeElementArea({x: -3, y: 40, width: 200, height: 900}, {...PAGE, devicePixelRatio: 'x'});
+    assert.deepEqual(JSON.parse(JSON.stringify(area)), {x: 0, y: 40, width: 200, height: 900, page: {...PAGE, devicePixelRatio: 1}});
+    assert.equal(h.sanitizeElementArea({x: 0, y: 0, width: 200, height: 5}, PAGE), null);
+    assert.equal(h.sanitizeElementArea({x: 0, y: NaN, width: 200, height: 900}, PAGE), null);
+    assert.equal(h.sanitizeElementArea({x: 0, y: 0, width: 200, height: 900}, {...PAGE, clientHeight: 0}), null);
+    assert.equal(h.sanitizeElementArea({x: 0, y: 0, width: 200, height: 900}, null), null);
+});
+
+test('an element larger than the screen is captured piece by piece and the page is restored', async () => {
+    const h = harness();
+    h.state.page = scrollingPage(1000);
+    await h.prepareCaptureImage(elementRequest(), sender);
+
+    assert.deepEqual(h.state.pageCalls, [['begin'], ['scroll', 50, false], ['scroll', 150, true], ['scroll', 250, true], ['end']]);
+    assert.equal(h.state.shots, 3);
+    assert.equal(h.state.canvases.length, 1);
+    assert.deepEqual([h.state.canvases[0].width, h.state.canvases[0].height], [200, 250]);
+    assert.deepEqual(pieces(h.state.canvases[0]), [[0, 0, 200, 100, 0, 0], [0, 0, 200, 100, 0, 100], [0, 0, 200, 50, 0, 200]]);
+});
+
+test('the pieces stop where the page does not scroll any further', async () => {
+    const h = harness();
+    h.state.page = scrollingPage(100);
+    await h.prepareCaptureImage(elementRequest(), sender);
+
+    // The second piece starts in the middle of the viewport, the third adds nothing
+    assert.deepEqual(pieces(h.state.canvases[0]), [[0, 0, 200, 100, 0, 0], [0, 50, 200, 50, 0, 100]]);
+    const result = h.state.canvases[h.state.canvases.length - 1];
+    assert.deepEqual([result.width, result.height], [200, 150]);
+    assert.deepEqual(h.state.pageCalls[h.state.pageCalls.length - 1], ['end']);
+});
+
+test('with the debugger permission the element is captured at once without scrolling', async () => {
+    const h = harness();
+    h.state.page = scrollingPage(1000);
+    h.state.debuggerGranted = true;
+    await h.prepareCaptureImage(elementRequest({page: {...PAGE, devicePixelRatio: 2}, element: {x: 0, y: 50, width: 200, height: 20000}}), sender);
+
+    assert.deepEqual(h.state.pageCalls, [['begin'], ['end']]);
+    assert.equal(h.state.shots, 0);
+    assert.deepEqual(JSON.parse(JSON.stringify(h.state.debuggerCalls)), [
+        ['attach', 3],
+        // Not larger than the canvas of the image allows
+        ['Page.captureScreenshot', {format: 'png', captureBeyondViewport: true, clip: {x: 0, y: 50, width: 200, height: 8192, scale: 1}}],
+        ['detach', 3],
+    ]);
+});
+
+test('the page is scrolled when the debugger can not be attached', async () => {
+    const h = harness();
+    h.state.page = scrollingPage(1000);
+    h.state.debuggerGranted = true;
+    h.state.debuggerFails = true;
+    await h.prepareCaptureImage(elementRequest(), sender);
+
+    assert.deepEqual(h.state.debuggerCalls, [['attach', 3]]);
+    assert.equal(h.state.shots, 3);
+});
+
+test('only the visible part is used when the whole element can not be captured', async () => {
+    const h = harness();
+    // The overlay is gone
+    h.state.page = async () => null;
+    await h.prepareCaptureImage(elementRequest(), sender);
+
+    assert.deepEqual(h.state.pageCalls, [['begin']]);
+    assert.equal(h.state.shots, 1);
+    assert.deepEqual(pieces(h.state.canvases[0]), [[0, 50, 200, 50, 0, 0]]);
+});
+
+test('the original image of a large element is preferred to any screenshot', async () => {
+    const h = harness();
+    h.state.page = scrollingPage(1000);
+    h.state.remote['https://cdn.example/tall.png'] = {body: 'original', type: 'image/png'};
+    const blob = await h.prepareCaptureImage(elementRequest({imageUrl: 'https://cdn.example/tall.png'}), sender);
+
+    assert.equal(await blob.text(), 'original');
+    assert.deepEqual(h.state.pageCalls, []);
+    assert.equal(h.state.shots, 0);
+
+    // The original is not loaded twice when it fails
+    const failing = harness();
+    failing.state.page = scrollingPage(1000);
+    await failing.prepareCaptureImage(elementRequest({imageUrl: 'https://cdn.example/missing.png'}), sender);
+    assert.equal(failing.state.fetched.filter(entry => entry.url === 'https://cdn.example/missing.png').length, 1);
+    assert.equal(failing.state.shots, 3);
 });

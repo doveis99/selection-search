@@ -10,6 +10,15 @@ and
 
 ## Changelog
 
+*0.9.17*
+- A clicked element that is larger than the screen, or partly outside it, is captured as a whole
+  instead of only its visible part. The page is scrolled and the pieces are joined, fixed elements
+  such as headers are hidden meanwhile, and the page returns to where it was afterwards. The
+  highlight shows the size of the whole element.
+- New option "Capture elements larger than the screen at once". It requests the optional
+  `debugger` permission and captures the element in one screenshot without scrolling. If the
+  debugger can't be attached, the page is scrolled instead.
+
 *0.9.16*
 - The image and area searches of Gemini and Claude are opened by the page with a link when they open
   in a new active tab, like the searches of the popup, so they open in the installed app of the site

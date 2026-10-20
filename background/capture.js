@@ -21,6 +21,10 @@
 //
 // The copy button of the overlay sends a "captureCopy" message instead, the same
 // image is then copied to the clipboard and nothing is searched.
+//
+// A clicked element that is not completely on the screen is captured as a whole:
+// at once with the debugger when the optional "debugger" permission was granted
+// in the options, otherwise by scrolling the page and joining the pieces.
 
 const CAPTURE_TASK_PREFIX = 'capture_task_';
 const CAPTURE_INDEX_KEY = 'capture_task_index';
@@ -32,6 +36,11 @@ const CAPTURE_MIN_SIZE = 8;
 // Original images that are downloaded and decoded, bigger ones use the screenshot
 const CAPTURE_MAX_SOURCE_BYTES = 30 * 1024 * 1024;
 const CAPTURE_IMAGE_TIMEOUT = 10000;
+// Chrome allows two screenshots of the visible tab per second
+const CAPTURE_VISIBLE_TAB_INTERVAL = 550;
+// Limits of a whole element: the side of the image in device pixels, the pieces
+const CAPTURE_MAX_ELEMENT_SIZE = 16384;
+const CAPTURE_MAX_PIECES = 30;
 
 const CAPTURE_TARGETS = {
     lens: {label: 'Google Lens', url: 'https://lens.google.com/'},
@@ -43,6 +52,7 @@ const CAPTURE_TARGETS = {
 let _captureMemoryTasks = {};
 // Resolves when the Lens tab is registered, so the Lens page never asks too early
 let _captureLensPending = null;
+let _captureLastShot = 0;
 
 
 function isCapturableUrl(url){
@@ -309,6 +319,199 @@ async function encodeCapturedImage(blob){
         filename: 'selection-search-capture.' + (isPng ? 'png' : 'jpg'),
         size: current.size
     };
+}
+
+
+// ---------------------------------------------------------------- Whole element
+
+function captureDelay(ms){
+    return new Promise(function(resolve){ setTimeout(resolve, ms); });
+}
+
+async function captureVisibleTabThrottled(windowId){
+    var wait = _captureLastShot + CAPTURE_VISIBLE_TAB_INTERVAL - Date.now();
+    if(wait > 0)
+        await captureDelay(wait);
+    _captureLastShot = Date.now();
+    return await chrome.tabs.captureVisibleTab(windowId, {format: 'png'});
+}
+
+// Validates the whole area of an element sent by the overlay, in css pixels of
+// the document, and the state of the page. Returns null if it is not usable.
+function sanitizeElementArea(area, page){
+
+    if(!area || !page)
+        return null;
+
+    var values = [area.x, area.y, area.width, area.height, page.scrollX, page.scrollY, page.clientWidth, page.clientHeight];
+    if(!values.every(function(value){ return typeof value === 'number' && isFinite(value); }))
+        return null;
+
+    if(area.width < CAPTURE_MIN_SIZE || area.height < CAPTURE_MIN_SIZE || page.clientWidth <= 0 || page.clientHeight <= 0)
+        return null;
+
+    var ratio = page.devicePixelRatio;
+    if(typeof ratio !== 'number' || !isFinite(ratio) || ratio <= 0 || ratio > 10)
+        ratio = 1;
+
+    return {
+        x: Math.max(0, area.x),
+        y: Math.max(0, area.y),
+        width: area.width,
+        height: area.height,
+        page: {
+            scrollX: page.scrollX,
+            scrollY: page.scrollY,
+            clientWidth: page.clientWidth,
+            clientHeight: page.clientHeight,
+            devicePixelRatio: ratio
+        }
+    };
+}
+
+// Calls one of the "page" functions of the overlay
+async function runInCapturePage(sender, name, args){
+    var results = await chrome.scripting.executeScript({
+        target: {tabId: sender.tab.id, frameIds: [sender.frameId || 0]},
+        func: function(name, args){
+            var capture = window.__selectionSearchCapture;
+            return capture && capture.page ? capture.page[name].apply(null, args) : null;
+        },
+        args: [name, args || []]
+    });
+    return results && results[0] ? results[0].result : null;
+}
+
+async function hasDebuggerPermission(){
+    try{
+        return !!chrome.debugger && await chrome.permissions.contains({permissions: ['debugger']});
+    }catch(err){
+        return false;
+    }
+}
+
+// The debugger renders the page beyond the viewport, so the element is captured
+// at once and nothing is scrolled. Chrome shows that the extension is debugging
+// the tab until it is detached.
+async function captureElementWithDebugger(tab, area){
+
+    var target = {tabId: tab.id};
+    var maxSize = CAPTURE_MAX_ELEMENT_SIZE / area.page.devicePixelRatio;
+
+    await chrome.debugger.attach(target, '1.3');
+    try{
+        var result = await chrome.debugger.sendCommand(target, 'Page.captureScreenshot', {
+            format: 'png',
+            captureBeyondViewport: true,
+            // In css pixels of the document, the image has the pixels of the device
+            clip: {x: area.x, y: area.y, width: Math.min(area.width, maxSize), height: Math.min(area.height, maxSize), scale: 1}
+        });
+        if(!result || !result.data)
+            return null;
+        return await (await fetch('data:image/png;base64,' + result.data)).blob();
+    }finally{
+        try{
+            await chrome.debugger.detach(target);
+        }catch(err){}
+    }
+}
+
+// Scrolls the page so that the next part of the element is at the top of the
+// viewport and adds what is visible to the image, until the element is complete
+// or the page doesn't scroll any further. Only what is visible horizontally is
+// captured.
+async function captureElementByScrolling(tab, sender, area, viewport){
+
+    var page = area.page;
+    var left = Math.max(area.x, page.scrollX);
+    var right = Math.min(area.x + area.width, page.scrollX + page.clientWidth);
+    var top = area.y;
+    var bottom = area.y + Math.min(area.height, CAPTURE_MAX_ELEMENT_SIZE / page.devicePixelRatio);
+
+    if(right - left < CAPTURE_MIN_SIZE)
+        return null;
+
+    var canvas = null;
+    var ctx = null;
+    var drawn = 0;    // rows of the image that are done, in device pixels
+    var covered = top; // the part of the element that is done, in css pixels of the document
+
+    for(var piece = 0; piece < CAPTURE_MAX_PIECES && covered < bottom - 0.5; piece++){
+
+        var position = await runInCapturePage(sender, 'scroll', [covered, piece > 0]);
+        // The overlay was cancelled, or the page jumped past the next part (scroll snapping)
+        if(!position || position.scrollY > covered + 0.5)
+            break;
+
+        var bitmap = await createImageBitmap(await (await fetch(await captureVisibleTabThrottled(tab.windowId))).blob());
+
+        try{
+            var scaleX = bitmap.width / viewport.width;
+            var scaleY = bitmap.height / viewport.height;
+            var to = Math.min(bottom, position.scrollY + page.clientHeight);
+            if(to - covered < 1)
+                break;
+
+            if(!canvas){
+                canvas = new OffscreenCanvas(
+                    Math.max(1, Math.round((right - left) * scaleX)),
+                    Math.max(1, Math.min(CAPTURE_MAX_ELEMENT_SIZE, Math.ceil((bottom - top) * scaleY))));
+                ctx = canvas.getContext('2d');
+            }
+
+            var sx = Math.round((left - position.scrollX) * scaleX);
+            var sy = Math.round((covered - position.scrollY) * scaleY);
+            var height = Math.min(Math.round((to - position.scrollY) * scaleY), bitmap.height, sy + canvas.height - drawn) - sy;
+
+            if(height > 0){
+                ctx.drawImage(bitmap, sx, sy, canvas.width, height, 0, drawn, canvas.width, height);
+                drawn += height;
+            }
+            covered = to;
+        }finally{
+            bitmap.close();
+        }
+    }
+
+    if(!canvas || drawn < CAPTURE_MIN_SIZE)
+        return null;
+
+    if(drawn < canvas.height){
+        var cropped = new OffscreenCanvas(canvas.width, drawn);
+        cropped.getContext('2d').drawImage(canvas, 0, 0);
+        canvas = cropped;
+    }
+
+    return await canvas.convertToBlob({type: 'image/png'});
+}
+
+// Returns the image of the whole element, or null if only the visible part can
+// be captured. The page is put back as it was in any case.
+async function captureWholeElement(area, request, sender){
+
+    if(!await runInCapturePage(sender, 'begin'))
+        return null;
+
+    try{
+        if(await hasDebuggerPermission()){
+            try{
+                var blob = await captureElementWithDebugger(sender.tab, area);
+                if(blob)
+                    return blob;
+            }catch(err){
+                // E.g. another debugger is attached to the tab
+                console.warn('SelectionSearch: could not capture the element with the debugger, the page is scrolled instead.', err);
+            }
+        }
+
+        return await captureElementByScrolling(sender.tab, sender, area, request.viewport);
+    }finally{
+        try{
+            await runInCapturePage(sender, 'end');
+        }catch(err){
+            console.warn('SelectionSearch: could not restore the page after the capture.', err);
+        }
+    }
 }
 
 
@@ -625,15 +828,32 @@ async function prepareCaptureImage(request, sender){
     var source = isImageSourceUrl(request.imageData) ? request.imageData :
         isImageSourceUrl(request.imageUrl) ? request.imageUrl : '';
     var rect = request.rect ? sanitizeCaptureRect(request.rect, request.viewport) : null;
+    var element = rect && request.element ? sanitizeElementArea(request.element, request.page) : null;
 
     if(!rect && !source)
         throw captureError(request.rect ? 'capture_error_too_small' : 'capture_error_failed');
+
+    // An element larger than the screen. The original image is still preferred,
+    // the visible part is used if the whole element can't be captured.
+    if(element){
+        var whole = source ? await loadSourceImage(source) : null;
+        source = '';
+        if(!whole){
+            try{
+                whole = await captureWholeElement(element, request, sender);
+            }catch(err){
+                console.warn('SelectionSearch: could not capture the whole element, the visible part is used.', err);
+            }
+        }
+        if(whole)
+            return whole;
+    }
 
     // Taken first, the page may change while the original image is loaded
     var screenshot = null;
     if(rect){
         try{
-            screenshot = await chrome.tabs.captureVisibleTab(tab.windowId, {format: 'png'});
+            screenshot = await captureVisibleTabThrottled(tab.windowId);
         }catch(err){
             console.warn('SelectionSearch: could not capture the tab.', err);
             if(!source)

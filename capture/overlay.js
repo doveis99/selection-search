@@ -14,6 +14,10 @@
 // The copy button (or Ctrl+C) copies the same image to the clipboard instead of
 // searching it.
 //
+// A clicked element that is not completely on the screen is sent with its whole
+// area as well. The background script captures it at once with the debugger, or
+// scrolls the page and joins the pieces, using the functions in "page" below.
+//
 // This script does not use the globals of the other content scripts, they are not
 // available in tabs that were opened before the extension was updated.
 
@@ -126,6 +130,9 @@
     let rect = null;      // the selected area, css pixels of the viewport
     let imageUrl = '';    // the url of the selected image, empty for an area
     let sending = false;
+    let selectedNode = null; // the clicked element, null for a dragged area
+    let elementArea = null;  // its whole area if it is not completely visible, css pixels of the document
+    let fullCapture = null;  // what was changed on the page while the whole element is captured
 
     // The element under the pointer. The wheel moves the highlight to the parents
     // of the element and back, the elements it came from are kept in hoverPath.
@@ -203,6 +210,63 @@
             return null;
 
         return {x: x, y: y, width: right - x, height: bottom - y};
+    }
+
+    // The viewport without the scroll bars
+    function viewportSize(){
+        const root = document.compatMode === 'BackCompat' && document.body ? document.body : document.documentElement;
+        return {width: root.clientWidth, height: root.clientHeight};
+    }
+
+    // The part of the element that scrolling the page can bring into view, in css
+    // pixels of the document: parents that clip their content cut it. Null when
+    // the element doesn't move with the page, e.g. inside a fixed element.
+    function documentRect(node){
+        const box = node.getBoundingClientRect();
+        let left = box.left, top = box.top, right = box.right, bottom = box.bottom;
+
+        for(let parent = node; parent && parent !== document.body && parent !== document.documentElement; parent = parentOf(parent)){
+            const style = getComputedStyle(parent);
+            if(style.position === 'fixed')
+                return null;
+            if(parent === node)
+                continue;
+
+            const clip = parent.getBoundingClientRect();
+            if(style.overflowX !== 'visible'){
+                left = Math.max(left, clip.left);
+                right = Math.min(right, clip.right);
+            }
+            if(style.overflowY !== 'visible'){
+                top = Math.max(top, clip.top);
+                bottom = Math.min(bottom, clip.bottom);
+            }
+        }
+
+        const scroller = document.scrollingElement || document.documentElement;
+        const x = Math.max(0, left + window.scrollX);
+        const y = Math.max(0, top + window.scrollY);
+        const width = Math.min(scroller.scrollWidth, right + window.scrollX) - x;
+        const height = Math.min(scroller.scrollHeight, bottom + window.scrollY) - y;
+
+        if(width < MIN_SIZE || height < MIN_SIZE)
+            return null;
+
+        return {x: x, y: y, width: width, height: height};
+    }
+
+    // The whole area of the element when part of it is outside the viewport
+    function hiddenArea(node){
+        const area = documentRect(node);
+        if(!area)
+            return null;
+
+        const view = viewportSize();
+        const left = window.scrollX, top = window.scrollY;
+        const outside = area.x < left - 1 || area.y < top - 1 ||
+            area.x + area.width > left + view.width + 1 || area.y + area.height > top + view.height + 1;
+
+        return outside ? area : null;
     }
 
     function sameRect(a, b){
@@ -449,6 +513,8 @@
         dragging = false;
         rect = null;
         imageUrl = '';
+        selectedNode = null;
+        elementArea = null;
         if(ui){
             ui.box.hidden = true;
             ui.bar.hidden = true;
@@ -480,7 +546,8 @@
         style.top = area.y + 'px';
         style.width = area.width + 'px';
         style.height = area.height + 'px';
-        ui.hoverLabel.textContent = tagLabel(hoverTarget, area);
+        // The size of the whole element, which is captured
+        ui.hoverLabel.textContent = tagLabel(hoverTarget, hiddenArea(hoverTarget) || area);
         ui.hover.classList.toggle('inside', area.y < 24);
         ui.hover.hidden = false;
     }
@@ -555,6 +622,8 @@
             // The press becomes a drag of a free area
             dragging = true;
             imageUrl = '';
+            selectedNode = null;
+            elementArea = null;
             clearHover();
             ui.bar.hidden = true;
             ui.hint.hidden = true;
@@ -617,6 +686,8 @@
             return;
         rect = area;
         imageUrl = url || imageSourceOf(node);
+        selectedNode = node;
+        elementArea = hiddenArea(node);
         showSelection();
     }
 
@@ -650,6 +721,92 @@
     function onResize(){
         if(!sending)
             cancel();
+    }
+
+
+    // ------------------------------------------------------------ Whole element
+
+    // Called by the background script while it captures the whole element. Fixed
+    // and sticky elements, like the header of the page, are hidden meanwhile, so
+    // they neither cover the element nor repeat in every piece.
+
+    function pageMetrics(){
+        const view = viewportSize();
+        return {
+            scrollX: window.scrollX,
+            scrollY: window.scrollY,
+            clientWidth: view.width,
+            clientHeight: view.height,
+            devicePixelRatio: window.devicePixelRatio || 1
+        };
+    }
+
+    // The fixed parts of the element itself are only hidden from the second piece
+    // on, the first one shows them where they are.
+    function hideFixedElements(inner){
+        let hidden = 0;
+        const element = fullCapture.node;
+        const ancestors = new Set();
+        for(let node = element; node; node = parentOf(node))
+            ancestors.add(node);
+
+        document.querySelectorAll('body *').forEach(function(node){
+            if(fullCapture.hidden.has(node) || ancestors.has(node) || (!inner && element.contains(node)))
+                return;
+            const position = getComputedStyle(node).position;
+            if(position !== 'fixed' && position !== 'sticky')
+                return;
+
+            fullCapture.hidden.set(node, {
+                value: node.style.getPropertyValue('opacity'),
+                priority: node.style.getPropertyPriority('opacity')
+            });
+            node.style.setProperty('opacity', '0', 'important');
+            hidden++;
+        });
+
+        return hidden;
+    }
+
+    function beginFullCapture(){
+        if(!ui || !selectedNode || !selectedNode.isConnected)
+            return false;
+
+        endFullCapture();
+        fullCapture = {node: selectedNode, scrollX: window.scrollX, scrollY: window.scrollY, hidden: new Map()};
+        hideFixedElements(false);
+        return afterPaint().then(function(){ return true; });
+    }
+
+    // Scrolls the page so that y is at the top of the viewport, as far as it goes.
+    // Returns where the page really is.
+    function scrollForCapture(y, inner){
+        if(!fullCapture)
+            return null;
+
+        window.scrollTo({left: fullCapture.scrollX, top: y, behavior: 'instant'});
+
+        return afterPaint().then(function(){
+            if(!fullCapture)
+                return null;
+            // Some pages only make their header fixed after a scroll
+            return hideFixedElements(inner) ? afterPaint() : null;
+        }).then(function(){
+            return fullCapture ? {scrollX: window.scrollX, scrollY: window.scrollY} : null;
+        });
+    }
+
+    function endFullCapture(){
+        if(!fullCapture)
+            return null;
+
+        fullCapture.hidden.forEach(function(saved, node){
+            node.style.setProperty('opacity', saved.value, saved.priority);
+        });
+        window.scrollTo({left: fullCapture.scrollX, top: fullCapture.scrollY, behavior: 'instant'});
+        fullCapture = null;
+
+        return afterPaint().then(function(){ return true; });
     }
 
 
@@ -723,6 +880,8 @@
             question: ui.question.value.trim(),
             rect: rect ? {x: rect.x, y: rect.y, width: rect.width, height: rect.height} : null,
             viewport: {width: window.innerWidth, height: window.innerHeight},
+            element: elementArea,
+            page: elementArea ? pageMetrics() : null,
             // The background script can't read the blob urls of the page
             imageUrl: /^blob:/i.test(imageUrl) ? '' : imageUrl,
             imageData: ''
@@ -801,6 +960,8 @@
     }
 
     function cleanup(){
+        endFullCapture();
+
         window.removeEventListener('keydown', onKeyDown, true);
         window.removeEventListener('scroll', onScroll, true);
         window.removeEventListener('resize', onResize, true);
@@ -815,6 +976,8 @@
         rect = null;
         imageUrl = '';
         sending = false;
+        selectedNode = null;
+        elementArea = null;
         hoverBase = null;
         hoverTarget = null;
         hoverPath = [];
@@ -868,10 +1031,15 @@
         }else{
             rect = null;
             imageUrl = url;
+            selectedNode = null;
+            elementArea = null;
             showSelection();
         }
     }
 
-    window.__selectionSearchCapture = {start: start, cancel: cancel, pickImage: pickImage};
+    window.__selectionSearchCapture = {
+        start: start, cancel: cancel, pickImage: pickImage,
+        page: {begin: beginFullCapture, scroll: scrollForCapture, end: endFullCapture}
+    };
     start();
 })();

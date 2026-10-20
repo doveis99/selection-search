@@ -1,6 +1,6 @@
 {
     "name": "__MSG_extName__",
-    "version": "0.9.16",
+    "version": "0.9.17",
     "manifest_version": 3,
     "description": "__MSG_extDescription__",
     "default_locale": "en",
@@ -57,6 +57,7 @@
         "activeTab",
         "scripting"
     ],
+    "optional_permissions": ["debugger"],
     "host_permissions": ["https://s2.googleusercontent.com/s2/favicons*"],
 
     "web_accessible_resources": [
