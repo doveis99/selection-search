@@ -10,6 +10,13 @@ and
 
 ## Changelog
 
+*0.9.19*
+- The searches of the context menu are opened by the page with a link when they open in a new
+  active tab, like the searches of the popup, so they open in the installed app of the site (PWA).
+  The link needs the right click on the page to be recent; if the menu stayed open too long or the
+  page can't run scripts, the extension opens the tab instead. "Open all" opens only the first
+  search with a link.
+
 *0.9.18*
 - A right click cancels the capture like Esc. While an area is dragged or a selection is shown, it
   drops the selection instead and goes back to picking.

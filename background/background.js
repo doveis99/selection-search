@@ -92,12 +92,49 @@ function openAllUrls(request, sendResponse, parent_tab){
             }
         }
 
+        if(request.open_as_link && i == 0 && tab_opts.active && parent_tab != undefined && parent_tab.id >= 0){
+            let fallback_opts = tab_opts;
+            openUrlAsLink(parent_tab, urls[i].url).then(function(opened){
+                if(!opened)
+                    chrome.tabs.create(fallback_opts);
+            });
+            continue;
+        }
+
         chrome.tabs.create(tab_opts);
     }
 
 
     sendResponse({});
 
+}
+
+// Opens the url in a new tab with a link of the page, like the searches of the
+// popup, so it opens in the installed app of the site (PWA) when there is one.
+// The link needs the user activation of the right click on the page. Resolves
+// to false when it has expired or the page can't run scripts.
+function openUrlAsLink(tab, url){
+    return chrome.scripting.executeScript({
+        target: {tabId: tab.id},
+        func: function(url){
+            const activation = navigator.userActivation;
+            if(activation && !activation.isActive)
+                return false;
+
+            // Not added to the page, so the click doesn't reach the scripts of the page
+            const link = document.createElement('a');
+            link.href = url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.click();
+            return true;
+        },
+        args: [url],
+    }).then(function(results){
+        return Boolean(results && results[0] && results[0].result);
+    }).catch(function(){
+        return false;
+    });
 }
 
 

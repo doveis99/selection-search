@@ -29,7 +29,7 @@ function ContextMenuActionUtils(info, tab){
 
         openAllUrls({
             action:'openAllUrls', urlsWithOptions: urlsWithOptions, "selection" : selection,
-            "in_background_tab" : engine.background_tab},
+            "in_background_tab" : engine.background_tab, "open_as_link" : true},
             function(){}, // Dummy
             tab
         );
