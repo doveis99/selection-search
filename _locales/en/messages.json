@@ -405,7 +405,7 @@
     "contextmenu_capture": { "message": "Search by capturing an area" },
     "toolbar_capture": { "message": "Capture an area and search" },
     "contextmenu_image": { "message": "Search this image" },
-    "capture_hint": { "message": "Drag an area or click an element · Wheel: surrounding element · Esc: cancel" },
+    "capture_hint": { "message": "Drag an area or click an element · Wheel: surrounding element · Right click / Esc: cancel" },
     "capture_question_placeholder": { "message": "Question (optional, sent with the image to Gemini / Claude)" },
     "capture_cancel": { "message": "Cancel" },
     "capture_copy": { "message": "Copy" },

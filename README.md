@@ -10,6 +10,10 @@ and
 
 ## Changelog
 
+*0.9.18*
+- A right click cancels the capture like Esc. While an area is dragged or a selection is shown, it
+  drops the selection instead and goes back to picking.
+
 *0.9.17*
 - A clicked element that is larger than the screen, or partly outside it, is captured as a whole
   instead of only its visible part. The page is scrolled and the pieces are joined, fixed elements

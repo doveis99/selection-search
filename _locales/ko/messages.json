@@ -405,7 +405,7 @@
     "contextmenu_capture": { "message": "영역 캡처로 검색" },
     "toolbar_capture": { "message": "영역 캡처로 검색" },
     "contextmenu_image": { "message": "이 이미지로 검색" },
-    "capture_hint": { "message": "드래그로 영역 선택 · 클릭으로 요소 선택 · 휠: 바깥 요소 · Esc: 취소" },
+    "capture_hint": { "message": "드래그로 영역 선택 · 클릭으로 요소 선택 · 휠: 바깥 요소 · 우클릭/Esc: 취소" },
     "capture_question_placeholder": { "message": "질문 (선택, Gemini / Claude에 이미지와 함께 전송)" },
     "capture_cancel": { "message": "취소" },
     "capture_copy": { "message": "복사" },

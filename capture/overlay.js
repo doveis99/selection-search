@@ -346,7 +346,7 @@
 
         ui = {};
         ui.layer = el('div', 'layer');
-        ui.hint = el('div', 'hint', t('capture_hint', 'Drag an area or click an element · Wheel: surrounding element · Esc: cancel'));
+        ui.hint = el('div', 'hint', t('capture_hint', 'Drag an area or click an element · Wheel: surrounding element · Right click / Esc: cancel'));
         ui.hover = el('div', 'hover');
         ui.hover.hidden = true;
         ui.hoverLabel = el('div', 'hover-label');
@@ -375,7 +375,7 @@
         ui.layer.addEventListener('mousedown', function(ev){ if(!inBar(ev)) ev.preventDefault(); });
         ui.layer.addEventListener('selectstart', function(ev){ if(!inBar(ev)) ev.preventDefault(); });
         ui.layer.addEventListener('dragstart', function(ev){ ev.preventDefault(); });
-        ui.layer.addEventListener('contextmenu', function(ev){ ev.preventDefault(); });
+        ui.layer.addEventListener('contextmenu', onContextMenu);
         ui.layer.addEventListener('wheel', onWheel, {passive: false});
 
         document.documentElement.appendChild(host);
@@ -678,6 +678,19 @@
             resetSelection();
         pressed = false;
         dragging = false;
+    }
+
+    // A right click drops the drag or the selection, or ends the capture when there is none
+    function onContextMenu(ev){
+        ev.preventDefault();
+
+        if(sending || inBar(ev))
+            return;
+
+        if(pressed || dragging || !ui.bar.hidden)
+            resetSelection();
+        else
+            cancel();
     }
 
     function selectElement(node, url){
