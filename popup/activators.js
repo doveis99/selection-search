@@ -389,7 +389,7 @@ function KeyAndMouseActivator(_popup, _options){
     }
 
     function _resetkeys(){
-        for (key in _keys){
+        for (var key in _keys){
             _keys[key] = false;
         }
 
@@ -397,7 +397,7 @@ function KeyAndMouseActivator(_popup, _options){
 
     function _is_keyboard_combo_activated(){
 
-        for (key in _keys){
+        for (var key in _keys){
             if(!_keys[key])
                 return false;
         }

@@ -10,6 +10,19 @@ and
 
 ## Changelog
 
+*0.9.21*
+- The pages that do POST searches and searches with a special encoding can be opened by any web
+  page. They no longer build html from the values in their url, and only open http and https
+  addresses.
+- The Google start page only asks the extension for a captured image while one is waiting for
+  Google Lens, so opening it no longer starts the background script every time.
+- Suggestions in the toolbar popup are requested in the language of the browser, and an answer
+  that arrives late no longer replaces the suggestions of what was typed since.
+- Fixed: the placeholder icon of a search engine was broken when its name starts with `<` or `&`.
+- The version stored with the settings is taken from the manifest, and versions are compared by
+  their numbers (as text 0.9.9 counted as newer than 0.9.10).
+- The tests can be run with `npm test`.
+
 *0.9.20*
 - Fixed: a query sent to Gemini automatically was sometimes taken without an answer, only the
   spinner was shown. The query was typed and sent within a few milliseconds of the page starting

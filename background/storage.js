@@ -308,12 +308,27 @@ function DataStore(kwStore){
 
     var _prevVersion = undefined;
 
+    // Compares the numbers of two versions. As text 0.9.9 would be newer than 0.9.10.
+    function _compareVersions(a, b)
+    {
+        var a_parts = String(a).split('.');
+        var b_parts = String(b).split('.');
+
+        for(var i = 0; i < Math.max(a_parts.length, b_parts.length); i++){
+            var a_num = parseInt(a_parts[i], 10) || 0;
+            var b_num = parseInt(b_parts[i], 10) || 0;
+            if(a_num !== b_num)
+                return a_num < b_num ? -1 : 1;
+        }
+        return 0;
+    }
+
     function _versionIsNewer(new_version)
     {
         if(_prevVersion === undefined)
             return false;
 
-        return _prevVersion < new_version;
+        return _compareVersions(_prevVersion, new_version) < 0;
 
     }
 

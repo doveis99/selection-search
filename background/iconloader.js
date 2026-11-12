@@ -298,6 +298,11 @@ function IconLoader(){
     }
 
     async function generateFallbackImage(text){
+        // The text is the start of a name or url, a "<" or "&" in it would break the image
+        text = String(text).replace(/[&<>]/g, function(char){
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;'}[char];
+        });
+
 
         let svg = `<svg width="64" height="64" xmlns="http://www.w3.org/2000/svg">
     <g>

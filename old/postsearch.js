@@ -32,6 +32,12 @@ $(document).ready(function (){
 		return;
 	}
 
+	// This page can be opened by any web page, so only searches on the web are posted
+	if(!/^https?:\/\//i.test(parts[0])){
+		$("#error").text(i18n('search_failed_invalid_url'));
+		return;
+	}
+
 	var form = $('<form></form>')
 		.attr('method', 'post')
 		.attr('action', parts[0])
@@ -48,7 +54,10 @@ $(document).ready(function (){
 		var key_value = query[i].split('=', 2);
 		if(key_value.length != 2)
 			continue;
-		form.append($('<input type="hidden" name="'+decodeURIComponent(key_value[0])+'" value="'+decodeURIComponent(key_value[1])+'" />'));
+		// Set as attributes, never as html: the values come from the url
+		form.append($('<input type="hidden" />')
+			.attr('name', decodeURIComponent(key_value[0]))
+			.val(decodeURIComponent(key_value[1])));
 	}
 
 

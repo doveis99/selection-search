@@ -128,11 +128,18 @@ function setupSuggestions(){
             return;
         }
 
-        fetch('https://suggestqueries.google.com/complete/search?output=chrome&hl=en&q=' + encodeURIComponent(query))
+        // Suggestions in the language of the browser
+        var language = encodeURIComponent(chrome.i18n.getUILanguage() || 'en');
+
+        fetch('https://suggestqueries.google.com/complete/search?output=chrome&hl=' + language + '&q=' + encodeURIComponent(query))
         .then(resp => resp.json())
         .then(data => {
             if(!searchInputHasFocus()){
                 hideSuggestions();
+                return;
+            }
+            // An answer that arrives late must not replace the suggestions of what was typed since
+            if(getQuery() !== query){
                 return;
             }
             clearSuggestions();

@@ -42,6 +42,7 @@ function harness({options = {}, sessionFails = false} = {}) {
             for (const key of [].concat(keys)) session.delete(key);
         },
     };
+    const local = new Map();
     const context = vm.createContext({
         console: {log() {}, warn() {}},
         URL, btoa, Blob, structuredClone, Promise, Uint8Array, Object, Math, Array,
@@ -64,7 +65,11 @@ function harness({options = {}, sessionFails = false} = {}) {
         Storage: {getOptions: () => ({capture_question: '', ai_chat_claude_incognito: true, ...options})},
         chrome: {
             runtime: {lastError: undefined},
-            storage: {session: sessionStorage, local: {get(key, callback) {callback({});}, set() {}}},
+            storage: {session: sessionStorage, local: {
+                get(key, callback) {callback(local.has(key) ? {[key]: local.get(key)} : {});},
+                async set(values) {for (const [key, value] of Object.entries(values)) local.set(key, value);},
+                async remove(key) {local.delete(key);},
+            }},
             notifications: {create: details => state.notifications.push(details)},
             permissions: {async contains() {return state.debuggerGranted;}},
             debugger: {
@@ -99,6 +104,7 @@ function harness({options = {}, sessionFails = false} = {}) {
                     return 'data:image/png;base64,AAAA';
                 },
                 async create(properties) {
+                    state.lensMarkAtCreate = local.get('capture_lens_pending');
                     state.created.push(properties);
                     return {id: 40 + state.created.length, ...properties};
                 },
@@ -118,7 +124,7 @@ function harness({options = {}, sessionFails = false} = {}) {
         isImageSourceUrl, loadSourceImage, startImageCapture, processCaptureSubmit, processCaptureCopy,
         processCaptureOpenTarget, sanitizeElementArea, prepareCaptureImage
     })`, context);
-    return {...api, state, session};
+    return {...api, state, session, local};
 }
 
 function respond() {
@@ -299,6 +305,48 @@ test('the lens page finds its image by the id of its tab', async () => {
     const noTab = respond();
     await h.getLensTask({}, noTab);
     assert.equal(noTab.box.value.task, null);
+});
+
+test('an image for lens is marked as waiting before its tab opens, until it was taken', async () => {
+    const h = harness({options: NEW_TAB});
+    await h.saveCaptureTask(task(ID_A, 'lens'));
+    await h.openCaptureTarget(task(ID_A, 'lens'), {id: 3, index: 0});
+    // The page of the tab reads the mark as soon as it has loaded
+    assert.equal(h.state.lensMarkAtCreate, h.state.now);
+    assert.equal(h.local.get('capture_lens_pending'), h.state.now);
+
+    await h.finishCaptureTask({taskId: ID_A}, {}, () => {});
+    assert.equal(h.local.has('capture_lens_pending'), false);
+});
+
+test('the mark stays while another image is waiting for lens', async () => {
+    const h = harness({options: NEW_TAB});
+    await h.saveCaptureTask(task(ID_A, 'lens'));
+    await h.openCaptureTarget(task(ID_A, 'lens'), {id: 3, index: 0});
+    await h.saveCaptureTask(task(ID_B, 'lens'));
+    await h.openCaptureTarget(task(ID_B, 'lens'), {id: 3, index: 0});
+
+    await h.finishCaptureTask({taskId: ID_A}, {}, () => {});
+    assert.equal(h.local.has('capture_lens_pending'), true);
+    await h.finishCaptureTask({taskId: ID_B}, {}, () => {});
+    assert.equal(h.local.has('capture_lens_pending'), false);
+});
+
+test('an image that only exists in memory keeps its mark as well', async () => {
+    const h = harness({options: NEW_TAB, sessionFails: true});
+    await h.saveCaptureTask(task(ID_A, 'lens'));
+    await h.openCaptureTarget(task(ID_A, 'lens'), {id: 3, index: 0});
+    await h.finishCaptureTask({taskId: ID_B}, {}, () => {});
+    assert.equal(h.local.has('capture_lens_pending'), true);
+    await h.finishCaptureTask({taskId: ID_A}, {}, () => {});
+    assert.equal(h.local.has('capture_lens_pending'), false);
+});
+
+test('images for gemini and claude are not marked as waiting for lens', async () => {
+    const h = harness({options: NEW_TAB});
+    await h.saveCaptureTask(task(ID_A, 'gemini'));
+    await h.openCaptureTarget(task(ID_A, 'gemini'), {id: 3, index: 0});
+    assert.equal(h.local.has('capture_lens_pending'), false);
 });
 
 test('the lens image is found even when it only exists in memory', async () => {

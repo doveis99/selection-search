@@ -161,11 +161,34 @@
         finishTask(task.id);
     }
 
+    function requestTask(){
+        try{
+            chrome.runtime.sendMessage({action: 'getLensTask'}, function(response){
+                if(chrome.runtime.lastError || !response || !response.task)
+                    return;
+                upload(response.task);
+            });
+        }catch(err){
+            // The extension was reloaded or removed
+        }
+    }
+
+    // This runs on every Google start page. The background script is only asked for an
+    // image while it has marked one as waiting, reading the mark does not start it.
+    // Must match CAPTURE_LENS_PENDING_KEY and CAPTURE_TASK_TTL in background/capture.js
+    const PENDING_KEY = 'capture_lens_pending';
+    const PENDING_MAX_AGE = 30 * 60 * 1000;
+
     try{
-        chrome.runtime.sendMessage({action: 'getLensTask'}, function(response){
-            if(chrome.runtime.lastError || !response || !response.task)
+        chrome.storage.local.get(PENDING_KEY, function(values){
+            // If the mark can't be read, the background script is asked like before
+            if(chrome.runtime.lastError){
+                requestTask();
                 return;
-            upload(response.task);
+            }
+            const markedAt = values && values[PENDING_KEY];
+            if(typeof markedAt === 'number' && Math.abs(Date.now() - markedAt) < PENDING_MAX_AGE)
+                requestTask();
         });
     }catch(err){
         // The extension was reloaded or removed

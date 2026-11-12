@@ -164,7 +164,8 @@ function Background(_previousVersion) {
 
 function initBackground(){
 
-    let CURRENT_VERSION = '0.9.16';
+    // Stored with the settings, the storage upgrades of later versions compare it
+    let CURRENT_VERSION = chrome.runtime.getManifest().version;
 
     return storageLocalSyncInit(Storage).then(values => {
 

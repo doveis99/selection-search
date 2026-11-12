@@ -8,7 +8,7 @@ const Sync = new function(){
         var engines = storage.getSearchEngines();
 
         var ret = [];
-        for(i in engines){
+        for(var i in engines){
 
             var en  = engines[i];
 

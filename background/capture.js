@@ -29,6 +29,10 @@
 const CAPTURE_TASK_PREFIX = 'capture_task_';
 const CAPTURE_INDEX_KEY = 'capture_task_index';
 const CAPTURE_LAST_TARGET_KEY = 'capture_last_target';
+// When the last image for Google Lens was handed over. capture/lens_upload.js runs on
+// every Google start page and only asks for its image while this is recent, so the
+// service worker is not started by pages that have nothing to do with a capture.
+const CAPTURE_LENS_PENDING_KEY = 'capture_lens_pending';
 const CAPTURE_TASK_TTL = 30 * 60 * 1000;
 // The session storage is limited to 10 MB and the images are stored as base64
 const CAPTURE_MAX_IMAGE_BYTES = 3 * 1024 * 1024;
@@ -681,10 +685,34 @@ async function getCaptureTaskForSender(request, sender, sendResponse){
 async function finishCaptureTask(request, sender, sendResponse){
     try{
         await deleteCaptureTask(request.taskId);
+        await clearLensPending();
     }catch(err){
         console.warn('SelectionSearch: could not remove the captured image.', err);
     }
     sendResponse({});
+}
+
+// Tells capture/lens_upload.js that an image is waiting for a Lens page
+async function markLensPending(){
+    try{
+        await chrome.storage.local.set({[CAPTURE_LENS_PENDING_KEY]: Date.now()});
+    }catch(err){
+        console.warn('SelectionSearch: could not announce the image for Google Lens.', err);
+    }
+}
+
+// Removes the mark when no image is waiting for a Lens page anymore
+async function clearLensPending(){
+
+    var index = await readCaptureIndex();
+    var waiting = Object.keys(index).some(function(id){
+        return index[id].target === 'lens';
+    }) || Object.values(_captureMemoryTasks).some(function(task){
+        return task.target === 'lens';
+    });
+
+    if(!waiting)
+        await chrome.storage.local.remove(CAPTURE_LENS_PENDING_KEY);
 }
 
 // The Lens page can't be given an id in the url, because Google redirects
@@ -786,6 +814,8 @@ async function openCaptureTarget(task, openerTab){
     }
 
     _captureLensPending = (async function(){
+        // Before the tab, its page reads the mark as soon as it has loaded
+        await markLensPending();
         var tab = await openCaptureTargetTab(url, openerTab, options);
 
         if(_captureMemoryTasks[task.id]){
