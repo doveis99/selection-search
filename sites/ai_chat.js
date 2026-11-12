@@ -57,6 +57,29 @@
     // with it. It is typed again a few times.
     const SEND_MAX_RETYPES = 3;
 
+    // The script is much faster than a user, and the chats are not made for that. A query
+    // that Gemini gets within a few milliseconds of switching to the temporary chat, while
+    // the page is still starting, is taken, but now and then only the spinner is shown and
+    // the answer never appears. So nothing is clicked or typed before the page has loaded,
+    // is drawn and has been left alone for a moment, like a user would do it.
+    const PAGE_SETTLE_DELAY = 400;
+    // A page that does not finish loading or is not drawn is not waited for for ever
+    const PAGE_LOAD_WAIT_MAX = 8000;
+    const PAGE_RENDER_WAIT_MAX = 10000;
+    // A tab that was opened in the background still gets its query. Gemini draws the
+    // progress and the answer with the frames of the page, so they show up late there.
+    const PAGE_HIDDEN_WAIT_MAX = 3000;
+    // No frame for this long means that the page is not drawn
+    const FRAME_MAX_AGE = 500;
+    // Switching to the private chat rebuilds the chat, it gets a moment as well
+    const PRIVATE_SETTLE_DELAY = 300;
+    // The button of the private chat is only trusted after this time, the chat itself
+    // shows a moment later that it is private
+    const PRIVATE_BUTTON_ONLY_DELAY = 1500;
+    // The page takes over typed text a moment later. Clicking earlier sends what the page
+    // had before, e.g. a draft it restored.
+    const TEXT_SETTLE_DELAY = 200;
+
     // Must match the defaults in background/storage.js
     const DEFAULT_OPTIONS = {
         ai_chat_autosend: true,
@@ -83,6 +106,13 @@
     let sendClicks = 0;
     let lastSendClickAt = 0;
     let retypes = 0;
+    let machineStartedAt = 0;   // when the current query was started
+    let readySince = 0;         // since when the page is loaded and drawn
+    let privateSince = 0;       // since when the private chat is active
+    let privateButtonSince = 0; // since when only the button shows the private chat
+    let frameWatching = false;
+    let frameCount = 0;
+    let lastFrameAt = 0;
 
 
     // ---------------------------------------------------------------- Gemini
@@ -105,16 +135,28 @@
         return findFirstVisible(GEMINI_TEMP_CHAT_SELECTOR);
     }
 
+    // The button shows the temporary chat at once, the chat itself is rebuilt a moment
+    // later. A query that is sent in between is taken by the chat that goes away, so the
+    // button alone only counts when the chat does not show it after a while.
     function isGeminiTempChatOn() {
+        if (document.querySelector('chat-window.is-temporary-chat, .is-temporary-chat')) {
+            privateButtonSince = 0;
+            return true;
+        }
         const root = getGeminiTempChatRoot();
-        return !!document.querySelector('chat-window.is-temporary-chat, .is-temporary-chat')
-            || !!(root && (
-                root.classList.contains('temp-chat-on')
-                || root.closest('.temp-chat-on')
-                || root.querySelector('.temp-chat-on')
-                || root.getAttribute('aria-pressed') === 'true'
-                || getClickableElement(root)?.getAttribute('aria-pressed') === 'true'
-            ));
+        const buttonOn = !!(root && (
+            root.classList.contains('temp-chat-on')
+            || root.closest('.temp-chat-on')
+            || root.querySelector('.temp-chat-on')
+            || root.getAttribute('aria-pressed') === 'true'
+            || getClickableElement(root)?.getAttribute('aria-pressed') === 'true'
+        ));
+        if (!buttonOn) {
+            privateButtonSince = 0;
+            return false;
+        }
+        if (!privateButtonSince) privateButtonSince = Date.now();
+        return Date.now() - privateButtonSince >= PRIVATE_BUTTON_ONLY_DELAY;
     }
 
     // Clicks the temporary chat button. Returns true when it was clicked.
@@ -154,9 +196,12 @@
             name: 'Gemini',
             privateOption: 'ai_chat_gemini_temp_chat',
             privateModeName: 'ai_chat_mode_gemini',
-            isEntryPage: () => true,
+            // Not the page of a chat: Gemini puts the parameters of the url it was opened
+            // with back when it moves on to the url of the new chat
+            isEntryPage: () => !/^\/(?:u\/\d+\/)?(?:app\/[^/]+|gem\/[^/]+\/[^/]+)/.test(window.location.pathname),
             isPrivateOn: isGeminiTempChatOn,
             enablePrivate: enableGeminiTempChat,
+            privateIsButton: true,
             editorSelectors: [
                 'div[aria-label="Gemini 프롬프트 입력"][contenteditable="true"]',
                 'div[aria-label="Enter a prompt here"][contenteditable="true"]',
@@ -176,14 +221,18 @@
                 'button[data-testid*="send"]'
             ].join(', '),
             stopSelector: [
+                'gem-icon-button.send-button.stop',
                 'button[aria-label*="중지"]',
                 'button[aria-label*="Stop"]',
-                'button[aria-label*="생성 중지"]',
                 'gem-icon-button[aria-label*="Stop"]',
                 'gem-icon-button[aria-label*="중지"]',
                 '[data-test-id*="stop"]',
                 '.stop-button'
             ].join(', '),
+            // The button that turns the temporary chat off is labelled with "stop" as well
+            stopExcludeSelector: GEMINI_TEMP_CHAT_SELECTOR,
+            // While an answer is generated the send button is the stop button
+            isStopState: el => !!el.closest('.send-button.stop'),
             // Gemini creates its file inputs when the upload menu is opened. While the
             // page starts up it shows placeholder buttons that do nothing, so only the
             // button that opens a menu is taken.
@@ -291,15 +340,63 @@
         return !!options[site.privateOption];
     }
 
+    // A send button that stops the answer is never clicked
     function getSendButton() {
-        const candidates = Array.from(document.querySelectorAll(site.sendSelector));
+        const candidates = Array.from(document.querySelectorAll(site.sendSelector))
+            .filter(el => !(site.isStopState && site.isStopState(el)));
         return candidates.find(el => isVisibleElement(el) && !isDisabledElement(el))
             || candidates.find(isVisibleElement)
             || null;
     }
 
     function getStopButton() {
-        return findFirstVisible(site.stopSelector);
+        return Array.from(document.querySelectorAll(site.stopSelector)).find(el => isVisibleElement(el)
+            && !(site.stopExcludeSelector && el.closest(site.stopExcludeSelector))) || null;
+    }
+
+
+    // ---------------------------------------------------------------- Page readiness
+
+    // Counts the frames of the page while a query is handled
+    let frameLoop = 0;
+    function watchFrames() {
+        if (frameWatching || typeof requestAnimationFrame !== 'function') return;
+        frameWatching = true;
+        const loop = ++frameLoop;
+        const onFrame = () => {
+            if (!frameWatching || loop !== frameLoop) return;
+            frameCount += 1;
+            lastFrameAt = Date.now();
+            requestAnimationFrame(onFrame);
+        };
+        requestAnimationFrame(onFrame);
+    }
+
+    function stopFrames() {
+        frameWatching = false;
+    }
+
+    function isPageDrawn() {
+        if (document.visibilityState === 'hidden') return false;
+        // Without the frame counter there is nothing to wait for
+        if (!frameWatching) return true;
+        return frameCount >= 2 && Date.now() - lastFrameAt < FRAME_MAX_AGE;
+    }
+
+    // The page has loaded, is drawn and was left alone for a moment
+    function isPageReady() {
+        const now = Date.now();
+        const waited = now - machineStartedAt;
+        let ready = document.readyState === 'complete' || waited >= PAGE_LOAD_WAIT_MAX;
+        if (ready && !isPageDrawn()) {
+            ready = waited >= (document.visibilityState === 'hidden' ? PAGE_HIDDEN_WAIT_MAX : PAGE_RENDER_WAIT_MAX);
+        }
+        if (!ready) {
+            readySince = 0;
+            return false;
+        }
+        if (!readySince) readySince = now;
+        return now - readySince >= PAGE_SETTLE_DELAY;
     }
 
     function logDebug(message, ...args) {
@@ -630,10 +727,23 @@
 
     function handlePreparePrivateChat() {
         if (site.isPrivateOn()) {
-            transitionTo(nextStateAfterPrivate());
+            // The chat is rebuilt when it becomes private, it gets a moment for that
+            if (!privateSince) privateSince = Date.now();
+            if (!privateRequested || Date.now() - privateSince >= PRIVATE_SETTLE_DELAY) {
+                transitionTo(nextStateAfterPrivate());
+            } else {
+                scheduleProcess(100);
+            }
             return;
         }
-        if (Date.now() - stateStartedAt >= 20000) {
+        privateSince = 0;
+        // A button is not clicked before the page is ready, see isPageReady()
+        if (site.privateIsButton && !privateRequested && !isPageReady()) {
+            scheduleProcess(100);
+            return;
+        }
+        // Counted from when the page was ready, loading it can take a while
+        if (Date.now() - (readySince || stateStartedAt) >= 20000) {
             fail(i18n('ai_chat_private_failed', [i18n(site.privateModeName)]));
             return;
         }
@@ -658,6 +768,11 @@
             } else {
                 scheduleProcess();
             }
+            return;
+        }
+
+        if (!attach && !isPageReady()) {
+            scheduleProcess(100);
             return;
         }
 
@@ -751,6 +866,11 @@
             return;
         }
 
+        if (!isPageReady()) {
+            scheduleProcess(100);
+            return;
+        }
+
         const expected = normalizeText(targetQuery);
         editor.focus();
         let inserted = getEditorText(editor) === expected;
@@ -785,10 +905,11 @@
     }
 
     // The message with an image may only be sent when the page has taken over the text and
-    // shows the image, which is not uploading anymore. Queries from the url have no image, and
-    // their send button is only enabled once the page has taken over the text.
+    // shows the image, which is not uploading anymore. Queries from the url have no image, they
+    // only wait for the page to take over the text.
     function isReadyToSend(editor) {
-        if (!targetTask) return true;
+        if (!isPageReady()) return false;
+        if (!targetTask) return Date.now() - textTypedAt >= TEXT_SETTLE_DELAY;
         if (Date.now() - textTypedAt < SEND_SETTLE_DELAY) return false;
         if (site.blankEditorSelector && (editor.matches(site.blankEditorSelector) || editor.querySelector(site.blankEditorSelector))) return false;
         if (site.attachmentRequiredToSend && !document.querySelector(site.attachmentSelector)) return false;
@@ -818,8 +939,11 @@
                 fail(i18n('ai_chat_private_lost', [i18n(site.privateModeName)]));
                 return;
             }
-            // The text was typed before, so an empty editor means that the page dropped it
-            if (targetTask && editor && getEditorText(editor) === '' && retypes < SEND_MAX_RETYPES) {
+            // The text was typed before, so other text means that the page dropped or replaced
+            // it, e.g. when it rebuilt the editor or restored a draft
+            const textLost = editor && getEditorText(editor) !== normalizeText(targetQuery)
+                && (getEditorText(editor) === '' || Date.now() - textTypedAt >= TEXT_SETTLE_DELAY);
+            if (textLost && retypes < SEND_MAX_RETYPES) {
                 retypes += 1;
                 logDebug('The page dropped the text, typing it again');
                 transitionTo(STATE.INJECT_QUERY);
@@ -847,6 +971,26 @@
         mainObserver = null;
         if (stateTimeout !== null) clearTimeout(stateTimeout);
         stateTimeout = null;
+        stopFrames();
+    }
+
+    // Starts the state machine for the query or the image that was just set
+    function startMachine(firstState) {
+        privateRequested = false;
+        sendRequested = false;
+        sendClicks = 0;
+        retypes = 0;
+        attach = null;
+        machineStartedAt = Date.now();
+        readySince = 0;
+        privateSince = 0;
+        privateButtonSince = 0;
+        frameCount = 0;
+        lastFrameAt = 0;
+        currentState = STATE.INITIAL;
+        watchFrames();
+        setupObserver();
+        transitionTo(firstState);
     }
 
     function complete(messageKey = 'ai_chat_sent') {
@@ -908,14 +1052,7 @@
 
             targetTask = {id: taskId, file: file};
             targetQuery = task.question || '';
-            privateRequested = false;
-            sendRequested = false;
-            sendClicks = 0;
-            retypes = 0;
-            attach = null;
-            currentState = STATE.INITIAL;
-            setupObserver();
-            transitionTo(isPrivateRequired() ? STATE.PREPARE_PRIVATE_CHAT : STATE.ATTACH_IMAGE);
+            startMachine(isPrivateRequired() ? STATE.PREPARE_PRIVATE_CHAT : STATE.ATTACH_IMAGE);
         });
     }
 
@@ -932,11 +1069,7 @@
         const query = getPendingQuery();
         if (!query) return;
         targetQuery = query;
-        privateRequested = false;
-        sendRequested = false;
-        currentState = STATE.INITIAL;
-        setupObserver();
-        transitionTo(isPrivateRequired() ? STATE.PREPARE_PRIVATE_CHAT : STATE.INJECT_QUERY);
+        startMachine(isPrivateRequired() ? STATE.PREPARE_PRIVATE_CHAT : STATE.INJECT_QUERY);
     }
 
     function onNavigate() {

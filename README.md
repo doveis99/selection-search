@@ -10,6 +10,19 @@ and
 
 ## Changelog
 
+*0.9.20*
+- Fixed: a query sent to Gemini automatically was sometimes taken without an answer, only the
+  spinner was shown. The query was typed and sent within a few milliseconds of the page starting
+  and of switching to the temporary chat. Now nothing is clicked or typed before the page has
+  loaded, is drawn and was left alone for a moment, the temporary chat has to be shown by the chat
+  itself and not only by its button, and the query is sent a moment after it was typed. The query
+  arrives about a second later than before.
+- Fixed: when Gemini had restored a draft into the prompt box, the draft was sent instead of the
+  query.
+- Fixed: the send button of Gemini is no longer clicked while it stops an answer, the button that
+  turns the temporary chat off is no longer taken for the stop button, and a query that Gemini puts
+  back into the url of a chat is not sent again.
+
 *0.9.19*
 - The searches of the context menu are opened by the page with a link when they open in a new
   active tab, like the searches of the popup, so they open in the installed app of the site (PWA).

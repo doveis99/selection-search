@@ -150,6 +150,8 @@ function harness({
         assert.doesNotMatch(selector, /mode-option|bard-mode|menuitem|side-nav|hamburger/i);
         if (selector === 'input[type="file"]') return state.inputPresent ? [fileInput] : [];
         if (selector.startsWith('img[src^="blob:"]')) return [];
+        // The selector of the stop button, the one of Gemini names the send button as well
+        if (selector.includes('.stop-button') || selector.includes('중지')) return [];
         if (selector.includes('temp-chat')) return missingPrivate ? [] : [tempChat];
         if (selector.includes('contenteditable')) return [editor];
         if (selector.includes('send')) return [send];
@@ -225,7 +227,13 @@ function harness({
     // Lets the DOM changes of the page wake the machine until nothing is left to do
     const settle = async (rounds = 12) => {for (let i = 0; i < rounds; i++) {wake(); await drain();}};
     return {...context.api, state, editor, fileInput, observers, storage, window, wake, drain, settle,
-        async start() {context.api.init(); await drain();},
+        // The script gives the page a moment before it clicks, and another one after the
+        // private chat was switched on
+        async start() {
+            context.api.init();
+            await drain();
+            for (let i = 0; i < 2; i++) {state.now += 500; context.api.processCurrentState(); await drain();}
+        },
         async advance(ms) {state.now += ms; context.api.processCurrentState(); await drain();},
         // The text needs a moment to be taken over by the page before a message with an image is sent
         async ready() {await this.advance(600); await settle();},
