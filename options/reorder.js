@@ -31,6 +31,8 @@ var Reorder = new function(){
 
 		if(_clicked_drag){
 			_current_tr.removeClass('drag-moving');
+			_prev_y = null;
+			$(document).trigger('engines-reordered');
 		}
 
 		_clicked_drag = false;

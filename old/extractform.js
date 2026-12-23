@@ -1,40 +1,35 @@
 
 function initFormExtractor(engineEditor){
 
+	// The types of inputs a search term can be typed into
+	var _types = ['text', 'search', 'url'];
 
-
-	var _keys = {
-		17 : false, // Ctrl
-		18 : false, // Alt
+	function is_search_field(el){
+		if(!el || el.nodeType !== 1)
+			return false;
+		return el.nodeName === 'TEXTAREA' || (el.nodeName === 'INPUT' && _types.indexOf(el.type) !== -1);
 	}
 
 
-	$(document).keydown(function(e){
+	// Listens on the document, so it also works for inputs the page adds later. The path
+	// has the real input when it is inside of a web component.
+	document.addEventListener('click', function(e){
 
-		if(e.which in _keys)
-			_keys[e.which] = true;
-	});
-
-	$(document).keyup(function(e){
-
-		if(e.which in _keys)
-			_keys[e.which] = false;
-	});
-
-
-	$('input:text[name],input:not([type])[name]').click(function(e){
-
-
-		if(!is_activated())
+		if(!e.ctrlKey || !e.altKey)
 			return;
 
-		var form = $(this).parents('form').first();
+		var input = e.composedPath()[0];
+
+		if(!is_search_field(input))
+			return;
+
+		var form = $(input.form || []);
 
 		var method = form.attr('method') || 'get';
 
 		engineEditor.show(e.pageX, e.pageY);
 
-		if(form.length == 0 || !(method.toLowerCase() == 'get' || method.toLowerCase() == 'post') || !this.name){
+		if(form.length == 0 || !(method.toLowerCase() == 'get' || method.toLowerCase() == 'post') || !input.name){
 			engineEditor.showError(i18n('editor_error_parse_form'));
 			return;
 		}
@@ -44,7 +39,7 @@ function initFormExtractor(engineEditor){
 		var url = location.protocol + '//' + location.host + location.pathname;
 		url = urlparse.urljoin(url, action);
 
-		var this_name = this.name;
+		var this_name = input.name;
 
 		var params = jQuery.map(form.serializeArray(), function(q, i){
 			if(q.name == this_name){
@@ -73,19 +68,6 @@ function initFormExtractor(engineEditor){
 			en.icon_url = urlparse.urljoin(location.protocol + '//' + location.host + location.pathname, icon);
 
 		engineEditor.load(en);
-	});
-
-
-
-	function is_activated(){
-
-		for(var key in _keys){
-			if(!_keys[key])
-				return false;
-		}
-		return true;
-
-	}
+	}, true);
 
 }
-

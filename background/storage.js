@@ -30,7 +30,6 @@ function DataStore(kwStore){
         background_tab: true,
         k_and_m_combo: [17, 0], // Keyboard and Mouse activator comination [Key, Key, ..., Mouse] (default [Ctrl, left button])
         context_menu: 'disabled',
-        toolbar_popup: 'enabled',
         toolbar_popup_style: 'default',
         toolbar_popup_hotkeys: false,
         toolbar_popup_suggestions: true,
@@ -46,7 +45,6 @@ function DataStore(kwStore){
         auto_popup_in_inputs: false,
         activator_combo: [],
         show_tooltips: false,
-        circular_menu: false,
         sort_by_click: false, // Sort the search engines by usage count
         selection_length_limit: -1,
         auto_hide_delay: 0,
@@ -92,6 +90,15 @@ function DataStore(kwStore){
         for(let key in data){
             kwStore[key] = data[key];
         }
+    }
+
+    // Like setData(), but values that are not in the data anymore are removed
+    this.replaceData = function(data){
+        for(let key of Object.keys(kwStore)){
+            if(typeof kwStore[key] !== 'function' && !(key in data))
+                delete kwStore[key];
+        }
+        _that.setData(data);
     }
 
     this.addListener = function(listener){
@@ -158,8 +165,8 @@ function DataStore(kwStore){
         options.dblclick_in_inputs = options.input_mode === 'button';
 
         // Removed: the circular menu and the switch that turned the toolbar popup off
-        options.circular_menu = false;
-        options.toolbar_popup = 'enabled';
+        delete options.circular_menu;
+        delete options.toolbar_popup;
 
         return options;
     }
@@ -231,7 +238,16 @@ function DataStore(kwStore){
         _that.clearButton();
         _that.clearOptions();
         _that.clearSyncOptions();
+        _that.clearBlacklistDefinitions();
+        _that.clearClickCount();
 
+    }
+
+    // Puts everything back to the defaults. Syncing is turned off: it is on by default
+    // and would load the old settings again when the background script starts.
+    this.reset = function(){
+        _that.clear();
+        _that.setSyncOptions({sync_engines: false, sync_settings: false, sync_style: false});
     }
 
     this.clearStyle = function(){
@@ -255,6 +271,14 @@ function DataStore(kwStore){
 
     this.clearSyncOptions = function(){
         _removeValue(_SYNC_KEY);
+    }
+
+    this.clearBlacklistDefinitions = function(){
+        _removeValue(_BLACKLIST_KEY);
+    }
+
+    this.clearClickCount = function(){
+        _removeValue(_CLICK_COUNT_KEY);
     }
 
     this.getValue = function(key, default_value){

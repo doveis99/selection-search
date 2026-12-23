@@ -1,6 +1,8 @@
 
 var EventUtils = new function(){
 
+    var _that = this;
+
     var _textInputTypes = {'text':1, 'search':1, 'url':1, 'tel':1, 'email':1, 'password':1, 'number':1, '':1};
 
     // The element the event happened on. Events from inside a shadow root (web
@@ -63,6 +65,13 @@ var EventUtils = new function(){
         if(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Escape', 'Tab'].indexOf(event.key) !== -1)
             return false;
         return _isEditable(_eventElement(event)) || _isEditable(_deepActiveElement());
+    }
+
+    // Typing that changes the text, unlike e.g. F2 or the arrow keys. An IME reports "Process".
+    this.isTextKey = function(event){
+        var key = event.key || '';
+        return (key.length === 1 || ['Enter', 'Backspace', 'Delete', 'Process', 'Dead', 'Unidentified'].indexOf(key) !== -1)
+            && _that.isTypingEvent(event);
     }
 
 }

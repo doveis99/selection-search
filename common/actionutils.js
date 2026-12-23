@@ -205,7 +205,19 @@ function BaseActionUtils(){
     }
 
 
+    // Used by the engine with the url "%s", which opens the selected address itself.
+    // Returns an empty string without a selection.
+    this.createAddressUrl = function(selection){
+        var address = String(selection || '').trim();
+        if(address === '' || /^(https?|ftp):\/\//i.test(address))
+            return address;
+        return 'http://' + address;
+    }
+
     this.createSearchUrl = function(engine, selection){
+
+        if(engine.url === '%s')
+            return _this.createAddressUrl(selection);
 
         // Without a search term the site of the engine is opened instead of an empty search
         if(typeof selection === 'string' && selection.trim() === ''){

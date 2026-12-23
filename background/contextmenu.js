@@ -210,10 +210,15 @@ function ContextMenu(options, _clickCounterCallback){
     function _addOpenAllItem(engine, parentItem){
         return new Promise((resolve, reject) => {
             let id = _nextItemId()
+            let contexts = ['selection'];
+            if (_options.allow_engines_without_selection) {
+                contexts.push('page');
+            }
+
             chrome.contextMenus.create({
                 'id': id,
                 'title' :  i18n('contextmenu_open_all'),
-                'contexts' :  ['selection'],
+                'contexts' : contexts,
                 'parentId' : parentItem,
             }, function(){
                 _registerOnClick(id, function(info, tab){

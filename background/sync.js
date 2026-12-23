@@ -3,41 +3,69 @@
 const Sync = new function(){
 
 
+    // The engines without the ones that are not synced, also inside submenus
+    function _withoutNosync(engines)
+    {
+        return engines.filter(en => !en.nosync).map(en => {
+            return en.is_submenu ? {...en, engines: _withoutNosync(en.engines || [])} : en;
+        });
+    }
+
+    function _hasNosync(engines)
+    {
+        return engines.some(en => en.nosync || (en.is_submenu && _hasNosync(en.engines || [])));
+    }
+
+    // Only the engines that are not synced, with the submenus they are in
+    function _onlyNosync(engines)
+    {
+        return engines.filter(en => en.nosync || (en.is_submenu && _hasNosync(en.engines || []))).map(en => {
+            return en.nosync ? en : {...en, engines: _onlyNosync(en.engines)};
+        });
+    }
+
+    // Puts the engines that are not synced back to where they are in this browser. A
+    // submenu is found by its name. If it is gone, it is kept with these engines only.
+    function _mergeNosync(engines, synced)
+    {
+        var ret = synced.slice();
+        var used = new Set();
+
+        engines.forEach((en, i) => {
+            if(en.nosync){
+                ret.splice(i, 0, en);
+                return;
+            }
+            if(!en.is_submenu)
+                return;
+
+            var match = ret.find(other => other.is_submenu && !other.nosync && other.name === en.name && !used.has(other));
+            if(match)
+                used.add(match);
+            if(!_hasNosync(en.engines || []))
+                return;
+
+            if(match){
+                var merged = {...match, engines: _mergeNosync(en.engines, match.engines || [])};
+                used.add(merged);
+                ret[ret.indexOf(match)] = merged;
+            }else{
+                ret.splice(i, 0, _onlyNosync([en])[0]);
+            }
+        });
+
+        return ret;
+    }
+
     function _getEnginesToSave(storage)
     {
-        var engines = storage.getSearchEngines();
-
-        var ret = [];
-        for(var i in engines){
-
-            var en  = engines[i];
-
-            if(!en.nosync)
-                ret.push(en);
-
-        }
-        return ret;
+        return _withoutNosync(storage.getSearchEngines());
     }
 
     function _getEnginesToLoad(storage, newengines)
     {
-        var engines = storage.getSearchEngines();
-
-        var nosync = [];
-        for(var i in engines){
-            var en  = engines[i];
-            if(en.nosync)
-                nosync.push([i, en]);
-        }
-
-        var ret = newengines;
-
-        for(var i in nosync){
-            var en = nosync[i];
-            ret.splice(en[0], 0, en[1]);
-        }
-
-        return ret;
+        // Engines inside submenus were synced before 0.10.1 even when they were left out
+        return _mergeNosync(storage.getSearchEngines(), _withoutNosync(newengines));
     }
 
     this.saveStorage = function(storage){
@@ -98,7 +126,9 @@ const Sync = new function(){
 
             if(items.hasOwnProperty('engines_chunk_count') && items.engines_chunk_count > 0){
                 var synced_engines = _getChunkedEngines(items);
-                storage.setSearchEngines(_getEnginesToLoad(storage, synced_engines));
+                // The engines of this browser are kept when the synced ones can't be read
+                if(synced_engines !== null)
+                    storage.setSearchEngines(_getEnginesToLoad(storage, synced_engines));
             }
             else if(items.hasOwnProperty('engines'))
                 storage.setSearchEngines(_getEnginesToLoad(storage, items.engines));
@@ -209,7 +239,7 @@ const Sync = new function(){
                 title: i18n('notif_sync_error_title'),
                 message: i18n('notif_sync_parse_failed', [String(e)])
             });
-            return [];
+            return null;
 
         }
 
@@ -240,32 +270,49 @@ const Sync = new function(){
     }
 
 
+    // The size of a character of a stored string. The quota counts the bytes of the value as
+    // json, where a Korean character has 3 bytes. Chrome also writes "<" and ">" as \u003C.
+    function _storedSize(char)
+    {
+        if(char === '"' || char === '\\')
+            return 2;
+        var code = char.codePointAt(0);
+        if(char === '<' || char === '>' || code === 0x2028 || code === 0x2029)
+            return 6;
+        return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+    }
+
     function _splitSearchEnginesIntoChunks(original_engines)
     {
-        var engines_string = JSON.stringify(original_engines);
-        var len = engines_string.length;
+        // An item can have 8192 bytes, with its key
+        var max_size = 7000;
 
-        if(len < 4000){
+        var chunks = [];
+        var chunk = '';
+        var size = 0;
+
+        // Goes through whole characters, so the parts of an emoji are not separated
+        for(var char of JSON.stringify(original_engines)){
+            var char_size = _storedSize(char);
+            if(size + char_size > max_size){
+                chunks.push(chunk);
+                chunk = '';
+                size = 0;
+            }
+            chunk += char;
+            size += char_size;
+        }
+        chunks.push(chunk);
+
+        if(chunks.length === 1){
 
             // try to remove some old values if they are present.
             chrome.storage.sync.remove(
-                [0,1,2,3,4,5,6,7,8,9].map(function(i){return 'engines_chunk_'+i})
+                Array.from({length: 30}, function(_, i){return 'engines_chunk_'+i})
             );
 
             return {'engines' : original_engines, 'engines_chunk_count' : 0}
         }
-
-
-        // the string will be converted to json when stored, so the string
-        // will be double stringified. The length of the string will be
-        // longer so we check the difference in length.
-        var diff = len / JSON.stringify(engines_string).length;
-
-        var chunk_size = Math.floor(4000 * diff) - 50;
-
-        var re = new RegExp(".{1,"+chunk_size+"}","g");
-
-        var chunks = engines_string.match(re);
 
         var ret = {'engines_chunk_count' : chunks.length};
 
@@ -280,4 +327,3 @@ const Sync = new function(){
 
 
 }
-

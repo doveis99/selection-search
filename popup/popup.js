@@ -13,15 +13,9 @@ function Popup(options, style){
     var _active = false;
     var _listeners = [];
 
-    var _modifier = null;
-
     var _this = this;
 
 
-
-    this.setModifier = function(mod){
-        _modifier = mod;
-    }
 
     this.addActionListener = function(listener){
         _listeners.push(listener);
@@ -70,12 +64,6 @@ function Popup(options, style){
      */
     this.show = function(x, y){
 
-        if(_modifier !== null){
-            var pos = _modifier.modifyShowPosition(x, y);
-            x = pos.x;
-            y = pos.y;
-        }
-
         _showPopupNode(x, y, _popupNode);
         _active = true;
     }
@@ -101,10 +89,6 @@ function Popup(options, style){
         _popupNode.style.display = "block";
         _popupNode.style.marginTop = "0";
         _popupNode.style.marginLeft = "0";
-
-        if(_modifier !== null){
-            _modifier.modifyForPreview(_popupNode);
-        }
     }
 
     /*
@@ -112,11 +96,6 @@ function Popup(options, style){
      */
     this.setSearchEngines = function(engines){
         _addEngines(engines, _popupNode);
-
-        if(_modifier !== null){
-            _modifier.searchEnginesUpdated(engines);
-        }
-
     }
 
 
@@ -477,10 +456,6 @@ function Popup(options, style){
     function _showPopupNodeRelativeToAnchor(a, node){
 
         var pos = Positioning.calculateSubmenuPosition(a, node, style);
-
-        if(_modifier !== null){
-            pos = _modifier.modifySubmenuPosition(node, a, pos.x, pos.y);
-        }
 
         _showPopupNode(pos.x, pos.y, node, null);
 

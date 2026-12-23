@@ -41,8 +41,8 @@ test('a saved text field setting wins over the old switches', () => {
 
 test('removed settings that are still stored have no effect', () => {
     const options = loadStorage({options: {circular_menu: true, toolbar_popup: 'disabled'}}).getOptions();
-    assert.equal(options.circular_menu, false);
-    assert.equal(options.toolbar_popup, 'enabled');
+    assert.equal('circular_menu' in options, false);
+    assert.equal('toolbar_popup' in options, false);
 });
 
 test('syncing is on or off as a whole', () => {

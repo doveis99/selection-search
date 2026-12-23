@@ -1,6 +1,6 @@
 {
     "name": "__MSG_extName__",
-    "version": "0.10.0",
+    "version": "0.10.1",
     "manifest_version": 3,
     "description": "__MSG_extDescription__",
     "default_locale": "en",
@@ -22,7 +22,7 @@
     "content_scripts": [
         {
             "matches": ["http://*/*", "https://*/*", "file://*/*"],
-            "js": ["common/browsersupport.js", "common/i18n.js", "popup/popup.js", "popup/popup_modifier.js", "popup/circular_popup.js", "popup/activators.js", "common/actionutils.js", "popup/selection_util.js",
+            "js": ["common/browsersupport.js", "common/i18n.js", "popup/popup.js", "popup/activators.js", "common/actionutils.js", "popup/selection_util.js",
                 "popup/actions.js", "popup/style.js", "popup/button.js", "common/encoding.js", "popup/event_utils.js",
                 "common/urlparse.js", "common/jquery-3.6.4.min.js",
                 "old/engine-editor.js", "old/extractform.js",

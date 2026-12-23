@@ -47,7 +47,7 @@ function storageLocalSyncInit(storage){
 function storageLocalRefresh(storage){
     return new Promise(function(resolve, reject){
         chrome.storage.local.get(null, (values) => {
-            storage.setData(values);
+            storage.replaceData(values);
             resolve()
         });
     });

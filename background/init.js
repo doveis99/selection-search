@@ -36,11 +36,8 @@ function Background(_previousVersion) {
 
         Blacklist.setDefinitions(Storage.getBlacklistDefinitions());
 
-        if(_options.toolbar_popup === 'enabled'){
-            chrome.action.enable()
-        }else{
-            chrome.action.disable()
-        }
+        // Before 0.10.0 the toolbar popup could be turned off, and Chrome remembers that
+        chrome.action.enable()
 
     }
 
@@ -109,6 +106,7 @@ function Background(_previousVersion) {
                 return;
             case "storageUpdated":
                 storageLocalRefresh(Storage).then(function(){
+                    _clickCounter.reload();
                     Sync.saveStorage(Storage);
                     _storageUpdated();
                     sendResponse({});

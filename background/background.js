@@ -28,6 +28,9 @@ function openAllUrls(request, sendResponse, parent_tab){
         });
     }
 
+    // The engine that opens the selected address has no url without a selection
+    urls = urls.filter(function(url){ return Boolean(url.url); });
+
     for(var i in urls){
         i = parseInt(i);
 

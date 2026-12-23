@@ -144,11 +144,12 @@ function DomainAction(popup, utils, options)
     PopupAction.call(this);
 
     this.onEnter = function(evt, engine, anchorElement){
-        var href = popup.getSelection();
-        if(!href.match(/^(https?|ftp):\/\//))
-            href = 'http://' + href;
+        var href = utils.createAddressUrl(popup.getSelection());
 
-        anchorElement.href = href;
+        if(href)
+            anchorElement.href = href;
+        else
+            anchorElement.removeAttribute('href');
     }
 
     this.onClick = function(evt, engine, anchorElement){

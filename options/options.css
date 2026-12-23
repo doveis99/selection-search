@@ -1205,20 +1205,6 @@ a.delete{
 }
 
 
-/* ---------------------------------------------------------------- Find engines */
-
-#find-engines{
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-	margin-top: 10px;
-}
-#find-engines .text-input{
-	flex: 1;
-	max-width: 420px;
-}
-
-
 /* ---------------------------------------------------------------- Styling */
 
 #select_theme_container{
@@ -1262,11 +1248,6 @@ a.delete{
 #toolbar-advanced-options{
 	display: none;
 	margin-top: 8px;
-}
-.inline-icon{
-	width: 16px;
-	height: 16px;
-	vertical-align: -3px;
 }
 
 
@@ -1353,6 +1334,24 @@ a.delete{
 	display: inline;
 	color: var(--success);
 	font-weight: 600;
+}
+.save-restore-buttons.incomplete{
+	border-color: var(--danger);
+}
+.save-restore-buttons.incomplete .save-status::before{
+	background: var(--danger);
+}
+.save-restore-buttons.incomplete .save-status > span{
+	display: none;
+}
+.save-restore-buttons.incomplete .save-status > .status-incomplete{
+	display: inline;
+	color: var(--danger);
+	font-weight: 600;
+}
+#engines input.incomplete-field{
+	border-color: var(--danger);
+	background: var(--danger-soft);
 }
 #save-buttons{
 	display: flex;

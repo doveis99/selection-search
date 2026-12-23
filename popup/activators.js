@@ -265,6 +265,9 @@ function AutoActivator(_popup, _button, _options){
             if(inInput && (!_options.show_in_inputs || !_options.auto_popup_in_inputs))
                 return;
 
+            if(_options.only_in_inputs && !EventUtils.selectionInInput())
+                return;
+
             if(e.button != 0 || _popup.isActive())
                 return;
 
@@ -349,6 +352,7 @@ function KeyAndMouseActivator(_popup, _options){
     this.popupShouldOpen = function(e){
         var comboActive = _is_keyboard_combo_activated() && e.button == _mouseButton;
         if (!comboActive) return false;
+        if (!_options.show_in_inputs && EventUtils.eventInInputElement(e)) return false;
         return _this.hasSelection() || _options.allow_engines_without_selection === true;
     }
 
@@ -371,7 +375,7 @@ function KeyAndMouseActivator(_popup, _options){
         if(_mouseButton == 2){
 
             document.addEventListener('contextmenu', function (e){
-                if (_this.hasSelection() && _is_keyboard_combo_activated() && _mouseButton == e.button){
+                if (_this.hasSelection() && _this.popupShouldOpen(e)){
                     e.preventDefault();
                     e.stopPropagation();
                 }

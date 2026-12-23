@@ -3,6 +3,6 @@
   "private": true,
   "description": "Development scripts of the Selection Search extension. The extension itself has no build step.",
   "scripts": {
-    "test": "node --test tests/"
+    "test": "node --test \"tests/*.test.js\""
   }
 }

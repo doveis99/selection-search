@@ -98,6 +98,10 @@
         SearchEngineHotKeys(response.engines, response.options, utils);
 
 
+        style.setDefaultStyle(response.default_style);
+        if(response.extra_style)
+            style.setCustomStyle(response.extra_style);
+
         if(!response.options.disable_formextractor){
             var engineEditor = new EngineEditor(shadowDOM);
 
@@ -110,15 +114,7 @@
         // jquery effects
         $.fx.off = response.options.disable_effects;
 
-        style.setDefaultStyle(response.default_style);
-        if(response.extra_style)
-            style.setCustomStyle(response.extra_style);
-
         var popup = new Popup(response.options, style);
-
-        if(response.options.circular_menu){
-            popup.setModifier(new CircularPopup(popup, style, response.options));
-        }
 
         popup.setSearchEngines(response.engines);
 
@@ -144,6 +140,11 @@
 
         var activator = _getActivator(response.options.activator, popup, response.options, shadowDOM);
         activator.setup();
+
+        if(response.options.input_mode === 'button' && !_usesAutoActivator(response.options)){
+            // The button for text fields also works when the menu of the page is opened another way
+            _createInputButtonActivator(popup, response.options, shadowDOM).setup();
+        }
 
         if(response.options.open_on_dblclick){
             var a = new DoubleClickActivator(popup, response.options);
@@ -214,6 +215,22 @@
                 return new ClickActivator(popup, options);
 
         }
+    }
+
+    function _usesAutoActivator(options){
+        return options.activator === 'auto' ||
+            (options.activator === 'combo' && options.activator_combo.indexOf('auto') !== -1);
+    }
+
+    function _createInputButtonActivator(popup, options, dom){
+        var act = _createAutoActivator(popup, Object.assign({}, options, {
+            only_in_inputs: true,
+            auto_popup_show_menu_directly: false,
+            allow_engines_without_selection: false,
+        }), dom);
+        // The other activator hides the menu
+        act.setInCombo(true);
+        return act;
     }
 
     function _createAutoActivator(popup, options, dom){

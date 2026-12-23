@@ -15,6 +15,11 @@ function ClickCounter(storage){
         return _sortEnginesByClickCount(engines.slice());
     }
 
+    // Reads the counts again after the storage was changed by another page
+    this.reload = function(){
+        clicks = _loadFromStorage();
+    }
+
     // Remove old entries from the storage
     this.cleanupStorage = function(engines){
         _doCleanup(engines);
@@ -62,7 +67,8 @@ function ClickCounter(storage){
         for(var i=0; i < engines.length; i++){
             var en = engines[i];
             if(en.is_submenu){
-                _sortEnginesByClickCount(en.engines);
+                // Sort a copy, the engines of the submenu are the stored ones
+                engines[i] = {...en, engines: _sortEnginesByClickCount(en.engines.slice())};
             }
             else if(en.is_separator){
                 // Remove and keep track of the separators so that

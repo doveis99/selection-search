@@ -20,6 +20,11 @@ function SearchEngineHotKeys(searchEngines, options, utils){
             return;
         }
 
+        // Typing over the selected text of an input is not a hotkey
+        if(!options.hotkeys_while_typing && EventUtils.isTextKey(e)){
+            return;
+        }
+
         if(_currentCombo.indexOf(e.which) == -1){
             _currentCombo.push(e.which);
             _checkHotkey();
@@ -84,7 +89,9 @@ function SearchEngineHotKeys(searchEngines, options, utils){
 
         if(engine.is_submenu){
             if(engine.openall){
+                // Like a click, the url of the submenu is not opened as well
                 utils.openAllInSubmenu(engine, selectionUtil.getSelection());
+                return;
             }
 
             if(!utils.isSubmenuWithUrl(engine)){

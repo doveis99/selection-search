@@ -10,6 +10,48 @@ and
 
 ## Changelog
 
+*0.10.1*
+- Fixed: after resetting everything, the old settings came back from the synced data. A reset now
+  turns syncing off in this browser, and also clears the block list.
+- Fixed: Enter in the toolbar popup did nothing when the first item is a submenu, and used the first
+  engine of the main menu inside a submenu. It uses the first engine that is shown now.
+- Fixed: Enter had to be pressed twice in the toolbar popup after typing Korean.
+- Fixed: the search engine with the url `%s`, which opens the selected address, did not work in the
+  context menu, with a hotkey and with "open all".
+- Fixed: syncing was turned off when the search engines contain long Korean text, e.g. AI prompts.
+  The size is now counted like Chrome does. Synced engines that can't be read no longer replace the
+  engines of the browser.
+- Fixed: "Put frequently used engines first" also changed the stored order of the engines in submenus.
+- Fixed: search engines inside submenus were synced when they are set to be left out.
+- The setting for text fields now applies to every way of opening the menu: "off" also with keyboard
+  and mouse, and "show button" also when the menu of the page is not opened with the button.
+- Typing over selected text in a text field no longer starts a hotkey without Ctrl or Alt.
+- The hotkey of a submenu with "open all" no longer opens the url of the submenu as well.
+- Adding an engine with CTRL+ALT+click also works in search fields of the type `search`, in multi-line
+  fields and in fields that are added after the page has loaded. The dialog keeps its design when the
+  popup menu is disabled.
+- Options page: engines without a name or url are marked instead of being dropped when saving, and
+  reordering engines is always noticed as a change. The export contains the block list.
+- "Open all" is shown in the context menu without a selection when engines can be used without one.
+- Removed what was left of the circular menu and the mycroft search. `npm test` works again.
+
+*0.10.0*
+- New options page: grouped tabs, a search for settings and a dark mode.
+- One setting for text fields ("off", "Ctrl+click" or "show button") replaces three.
+- Syncing is turned on and off as a whole, single engines can still be left out.
+- Toolbar popup: recent queries, Alt+number and the arrow keys, Ctrl+click or a middle click opens a
+  search in the background. Without a query the site of the engine is opened.
+- The button for selected text also works in text fields inside of web components.
+- Removed: the circular menu, four popup designs, the mycroft search and the switch that turned the
+  toolbar popup off.
+
+*0.9.22*
+- Fixed: Gemini's new prompt editor got the query several times and it was never sent. The editor
+  took the event that followed the typed text as more typed text, and it does not clear its text
+  when asked to. The text of the editor is now selected and replaced by pasting the query a moment
+  later, which also keeps the line breaks of a query.
+- The send and stop buttons and the attached images of the new Gemini page are recognized.
+
 *0.9.21*
 - The pages that do POST searches and searches with a special encoding can be opened by any web
   page. They no longer build html from the values in their url, and only open http and https

@@ -250,10 +250,6 @@ function loadPopupPreview(){
 
         var popup = new Popup(response.options, style);
 
-        if(response.options.circular_menu){
-            popup.setModifier(new CircularPopup(popup, style, response.options));
-        }
-
 
         popup.showForPreview();
         preview_container.appendChild(popup.getNode());
@@ -643,9 +639,38 @@ function initOptionsPage(){
 
 	}
 
+	// Engines with only a name or only a url can't be used and are not saved. Returns the
+	// empty fields of these engines, rows without any text are just left out.
+	function findIncompleteFields(){
+		return $('#engines tr.search-engine').map(function(){
+			var name = $(this).find('input.name');
+			var url = $(this).find('input.url');
+			if(Boolean(name.val()) === Boolean(url.val()))
+				return null;
+			return name.val() ? url[0] : name[0];
+		});
+	}
+
+	function clearIncompleteFields(){
+		$('.save-restore-buttons').removeClass('incomplete');
+		$('#engines .incomplete-field').removeClass('incomplete-field');
+	}
+
 	var _savedStatusTimeout = null;
 
 	$('#save').click(function(){
+
+		clearIncompleteFields();
+		var incomplete = findIncompleteFields();
+		if(incomplete.length){
+			// Saving would drop them without a word
+			$('.save-restore-buttons').addClass('incomplete');
+			incomplete.addClass('incomplete-field');
+			location.hash = '#tab-engines';
+			setTimeout(function(){ incomplete[0].focus(); }, 50);
+			return;
+		}
+
 		saveCurrentSettingsToStore(Storage);
 		chrome.runtime.sendMessage({action:"storageUpdated"});
 		$(document).trigger('settings-saved');
@@ -679,8 +704,12 @@ function initOptionsPage(){
 
 		if(confirm(i18n('confirm_restore'))){
 
-			Storage.clear();
-			location.reload();
+			Storage.reset();
+			// Reload when the background script has the defaults as well
+			chrome.runtime.sendMessage({action:"storageUpdated"}, function(){
+				void chrome.runtime.lastError;
+				location.reload();
+			});
 		}
 		return false;
 	});
@@ -694,12 +723,10 @@ function initOptionsPage(){
 
 	var theme_select = $('#select_theme');
 
-    if(!Storage.getOptions().circular_menu){
-        $('.theme_def').each(function(){
-            // The theme names are translated using the id of the theme definition as key
-            theme_select.append($('<option></option>').val($(this).attr('id')).text(i18n($(this).attr('id'))));
-        });
-    }
+    $('.theme_def').each(function(){
+        // The theme names are translated using the id of the theme definition as key
+        theme_select.append($('<option></option>').val($(this).attr('id')).text(i18n($(this).attr('id'))));
+    });
 
     theme_select.change(function(){
 
@@ -826,8 +853,10 @@ function initOptionsPage(){
 			to_export.styleSheet =  Storage.getStyle();
 			to_export.toolbarStyleSheet =  Storage.getToolbarStyle();
 		}
-		if($('#export-options').is(':checked'))
+		if($('#export-options').is(':checked')){
 			to_export.options =  Storage.getOptions();
+			to_export.blacklist = Storage.getBlacklistDefinitions();
+		}
 
 		if(!jQuery.isEmptyObject(to_export)){
 
@@ -942,6 +971,9 @@ function initOptionsPage(){
 			else{
 				msg.push(i18n('import_options_ok'));
 				Storage.setOptions(to_import.options);
+				// Not part of exports before 0.10.1
+				if(Array.isArray(to_import.blacklist))
+					Storage.setBlacklistDefinitions(to_import.blacklist);
 			}
 		}
 
@@ -1032,7 +1064,7 @@ function initOptionsPage(){
 		function checkForChanges(){
 			var tmpStore = newTempStorageDuplicate();
 			saveCurrentSettingsToStore(tmpStore);
-			if (tmpStore.hasChanges(Storage)) {
+			if (tmpStore.hasChanges(Storage) || findIncompleteFields().length) {
 				$('.save-restore-buttons').addClass('changed');
 			} else {
 				$('.save-restore-buttons').removeClass('changed');
@@ -1051,7 +1083,9 @@ function initOptionsPage(){
 			}, 250);
 		}
 
-		$(document).on('settings-saved', detectChanges);
+		$(document).on('settings-saved engines-reordered', detectChanges);
+		$(document).on('input', '#engines input', clearIncompleteFields);
+		$('#engines').on('mouseup', '.delete', clearIncompleteFields);
 		$(document).on('change', 'input,select,textarea', detectChanges);
 		$(document).on('input', 'input,textarea', detectChanges);
 		$(document).on('mouseup', '#new-engine, #new-separator, #new-folder, .delete, .drag-target, .clear-hotkey, .add-inline-button', detectChanges);

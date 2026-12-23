@@ -281,14 +281,6 @@ function isSpecialSearchEngine(en){
     return ['COPY'].indexOf(en.url) !== -1;
 }
 
-function replaceDomainSelection(query){
-    // TODO: Replace with actions system like in the normal page popup
-    if(!query.match(/^(https?|ftp):\/\//)){
-        return 'http://' + query;
-    }
-    return query;
-}
-
 function isTriggeredByKeyboard(event){
     // if click is activated by enter key e.x = e.y = 0 seems to be true
     return event.x === 0 && event.y === 0;
@@ -333,12 +325,13 @@ function createEngineNodes(engines, options, in_submenu, backCallback){
 
         let a = node.querySelector('.engine-link')
 
+        // A click on these searches, a click on other submenus only shows their engines
+        if(!en.is_submenu || (en.openall && !en.openall_aux)){
+            node.classList.add('searchable')
+        }
+
         a.addEventListener('mouseenter', () => {
-            if(en.url === '%s'){
-                a.href = replaceDomainSelection(getQuery());
-            }else{
-                a.href = utils.createSearchUrl(en, getQuery())
-            }
+            a.href = utils.createSearchUrl(en, getQuery())
         })
 
         if(en.is_submenu){
@@ -448,8 +441,14 @@ chrome.tabs.query({active: true, currentWindow: true}, tabs =>{
 })
 
 
+// Opens the first engine that is shown, also inside a submenu. Submenus that only show
+// their engines are skipped. Returns false when there is nothing to search with.
 function openFirstSearch(){
-    document.querySelector('.engine a').click();
+    let link = document.querySelector('.engine.searchable:not(.is-hidden) .engine-link');
+    if(!link)
+        return false;
+    link.click();
+    return true;
 }
 
 // Starts the area capture on the tab the popup was opened on. Opening the popup
@@ -491,7 +490,7 @@ chrome.runtime.sendMessage({action:"getContentScriptData"}, function(response){
 
     if(response.options.toolbar_popup_hotkeys){
         // The query box is the popup's own input, so the hotkeys always work there.
-        SearchEngineHotKeys(response.engines, Object.assign({}, response.options, {show_in_inputs: true}), utils);
+        SearchEngineHotKeys(response.engines, Object.assign({}, response.options, {show_in_inputs: true, hotkeys_while_typing: true}), utils);
     }
 
     let engineNodes = createEngineNodes(response.engines, response.options, false)
@@ -572,8 +571,10 @@ chrome.runtime.sendMessage({action:"getContentScriptData"}, function(response){
 
     let isIMEConfirm = false;
 
-    document.querySelector('.search-input').addEventListener("compositionend", () => {
-        isIMEConfirm = true;
+    document.querySelector('.search-input').addEventListener("compositionend", e => {
+        // The Enter that ends a Japanese or Chinese composition only confirms the text. In
+        // Korean every last syllable is still composed when Enter is pressed to search.
+        isIMEConfirm = !/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]$/.test(e.data || '');
     });
 
     document.querySelector('.search-input').addEventListener('keyup', e => {
@@ -594,8 +595,8 @@ chrome.runtime.sendMessage({action:"getContentScriptData"}, function(response){
 
         if(e.code == 'Enter' && hasQuery()){
             if(!isSuggestionsActive() || !hasActiveSuggestion()){
-                openFirstSearch();
-                setTimeout(window.close, 10)
+                if(openFirstSearch())
+                    setTimeout(window.close, 10)
                 return;
             }
         }else if(!isSuggestionsActive() || !response.options.toolbar_popup_suggestions){
