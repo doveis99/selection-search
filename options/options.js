@@ -316,9 +316,10 @@ function initOptionsPage(){
 		$("input[name='newtab']").attr('checked', response.options.newtab);
 		$("input[name='background_tab']").attr('checked', response.options.background_tab);
 
-		$("input[name='show_in_inputs']").attr('checked', response.options.show_in_inputs);
+		$('input[name=input_mode][value=' + response.options.input_mode + ']').attr('checked', true);
 		$("input[name='hide-on-click']").attr('checked', response.options.hide_on_click);
-		$("input[name='disable-effects']").attr('checked', response.options.disable_effects);
+		// Shown as "use effects", stored as disable_effects
+		$("input[name='disable-effects']").attr('checked', !response.options.disable_effects);
 		$("input[name='show-tooltips']").attr('checked', response.options.show_tooltips);
 
 		$("#select_activator option[value='"+response.options.activator+"']").attr('selected', true);
@@ -335,28 +336,24 @@ function initOptionsPage(){
 
 		$("#contextmenu_option").attr('checked', response.options.context_menu === 'enabled');
 
-		$("#toolbar_popup_option").attr('checked', response.options.toolbar_popup === 'enabled').change();
+		$("#opt-toolbar-recent-queries").attr('checked', response.options.toolbar_recent_queries);
 		$("#opt-toolbar-popup-icons-only").attr('checked', response.options.toolbar_popup_style === 'icons-only');
 		$("#opt-toolbar-popup-hotkeys").attr('checked', response.options.toolbar_popup_hotkeys);
 		$("#opt-toolbar-popup-suggestions").attr('checked', response.options.toolbar_popup_suggestions);
 
 		$("#opt-separate-engines").attr('checked', response.options.separate_menus).change();
 
-		$("#opt-disable-extractform").attr('checked', response.options.disable_formextractor);
+		// Shown as "add engines with CTRL+ALT+click", stored as disable_formextractor
+		$("#opt-disable-extractform").attr('checked', !response.options.disable_formextractor);
 
 		$("#opt-open-on-dblclick").attr('checked', response.options.open_on_dblclick).change();
-		$("#opt-dblclick-in-inputs").attr('checked', response.options.dblclick_in_inputs);
 		$("#opt-open-new-tab-last").attr('checked', response.options.open_new_tab_last);
 
 		$("#auto_popup_relative_to_mouse").attr('checked', response.options.auto_popup_relative_to_mouse);
 		$("#auto_popup_show_menu_directly").attr('checked', response.options.auto_popup_show_menu_directly).change();
-		$("#auto_popup_in_inputs").attr('checked', response.options.auto_popup_in_inputs);
 
-		$("#opt-sync-engines").attr('checked', response.sync_options.sync_engines);
-		$("#opt-sync-settings").attr('checked', response.sync_options.sync_settings);
-		$("#opt-sync-style").attr('checked', response.sync_options.sync_style);
+		$("#opt-sync").attr('checked', response.sync_options.sync_engines);
 
-        $("#circular_menu").attr('checked', response.options.circular_menu);
 
 
 		$("#opt-sort-by-click").attr('checked', response.options.sort_by_click);
@@ -408,7 +405,6 @@ function initOptionsPage(){
 	});
 
 
-	$('#search-icon').append('<img src="'+chrome.runtime.getURL('../img/icon16.png')+'" width="16px" height="16px" />');
 
 	$('#new-engine').click(function(){
 		addNewEngine(emptyEngine(), 0);
@@ -442,29 +438,6 @@ function initOptionsPage(){
 		}
 	})
 
-    $("#circular_menu").change(function(){
-
-        var ok = confirm(i18n('confirm_circular_menu'));
-
-        if(!ok){
-            $(this).attr('checked', !$(this).is(":checked"));
-            return;
-        }
-
-        if($(this).is(":checked")){
-
-            var css = $('#circular-style').val();
-            $("#style").val(css);
-            styling.setCustomStyle(css);
-
-        }else{
-            $("#style").val('');
-            styling.setCustomStyle('');
-        }
-
-        $("#save").click();
-        location.reload();
-    });
 
 
 
@@ -617,26 +590,23 @@ function initOptionsPage(){
 			background_tab: $("input[name='background_tab']").is(':checked'),
 			activator: $('#select_activator option:selected').first().attr('value'),
 			remove_icons:$('input[name=remove_icons]:checked').val(),
-			show_in_inputs: $('input[name=show_in_inputs]').is(':checked'),
+			input_mode: $('input[name=input_mode]:checked').val() || 'ctrl_click',
 			k_and_m_combo:k_and_m_combo,
 			context_menu: $('#contextmenu_option').is(':checked') ? 'enabled' : 'disabled',
-			toolbar_popup: $('#toolbar_popup_option').is(':checked') ? 'enabled' : 'disabled',
+			toolbar_recent_queries: $('#opt-toolbar-recent-queries').is(':checked'),
 			toolbar_popup_style: $('#opt-toolbar-popup-icons-only').is(':checked') ? 'icons-only' : 'default',
 			toolbar_popup_hotkeys: $('#opt-toolbar-popup-hotkeys').is(':checked'),
 			toolbar_popup_suggestions: $('#opt-toolbar-popup-suggestions').is(':checked'),
 			separate_menus: $('#opt-separate-engines').is(':checked'),
 			hide_on_click: $("input[name='hide-on-click']").is(':checked'),
-			disable_formextractor: $('#opt-disable-extractform').is(':checked'),
+			disable_formextractor: !$('#opt-disable-extractform').is(':checked'),
 			open_on_dblclick: $('#opt-open-on-dblclick').is(':checked'),
-			dblclick_in_inputs: $('#opt-dblclick-in-inputs').is(':checked'),
 			open_new_tab_last: $('#opt-open-new-tab-last').is(':checked'),
-			disable_effects: $('#opt-disable-effects').is(':checked'),
+			disable_effects: !$('#opt-disable-effects').is(':checked'),
 			show_tooltips: $('#opt-show-tooltips').is(':checked'),
 			auto_popup_relative_to_mouse: $('#auto_popup_relative_to_mouse').is(':checked'),
 			auto_popup_show_menu_directly: $('#auto_popup_show_menu_directly').is(':checked'),
-			auto_popup_in_inputs: $("#auto_popup_in_inputs").is(':checked'),
             activator_combo: act_combo,
-			circular_menu: $('#circular_menu').is(':checked'),
 			sort_by_click: $('#opt-sort-by-click').is(':checked'),
 			selection_allow_newline: $('#opt-selection-allow-newline').is(':checked'),
 			use_whitelist: $('#opt-use-whitelist').is(':checked'),
@@ -657,9 +627,9 @@ function initOptionsPage(){
 
 
 		dataStore.setSyncOptions({
-			sync_engines: $('#opt-sync-engines').is(':checked'),
-			sync_settings: $("#opt-sync-settings").is(':checked'),
-			sync_style: $('#opt-sync-style').is(':checked'),
+			sync_engines: $('#opt-sync').is(':checked'),
+			sync_settings: $('#opt-sync').is(':checked'),
+			sync_style: $('#opt-sync').is(':checked'),
 		});
 
 
@@ -794,11 +764,7 @@ function initOptionsPage(){
 
 
 
-	$('#toolbar_popup_option').change(function(){
 
-		$('#toolbar_popup_active').toggle($(this).is(':checked'));
-
-	});
 
 
 
@@ -848,9 +814,6 @@ function initOptionsPage(){
 
 	});
 
-	$('#opt-open-on-dblclick').change(function(){
-		$('#opt-dblclick-in-inputs').attr('disabled', !$(this).is(':checked'));
-	})
 
 	function _load_export(){
 

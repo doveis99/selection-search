@@ -56,6 +56,8 @@ function showEngines(engineNodes, show_back_button, add_back_focus){
         showElement(engineNode.node);
     });
 
+    updateNumberBadges();
+
     if(show_back_button){
         // We only want back button focus if sub menu was activated by keyboard enter key
         if(add_back_focus){
@@ -115,6 +117,159 @@ function hasQuery(){
         return true;
     }
     return getQuery().length > 0;
+}
+
+// Opens a search engine. Without a query the site of the engine is opened. In the
+// background the popup stays open.
+function openEngineFromToolbar(en, background){
+    let query = getQuery();
+
+    // These need a query: the url is the query itself, or the query is copied
+    if(!query && (en.url === '%s' || isSpecialSearchEngine(en))){
+        highlightQueryBox();
+        return;
+    }
+
+    if(background){
+        utils.openEngineInBackground(en, query);
+    }else{
+        utils.openEngine(en, query);
+    }
+    chrome.runtime.sendMessage({action: 'updateClickCount', engine: en}, () => BrowserSupport.hasLastError());
+
+    if(!background && en.hide_on_click){
+        window.close();
+    }
+}
+
+const KEY_NAMES = {16: 'Shift', 17: 'Ctrl', 18: 'Alt', 91: 'Meta', 92: 'Meta', 93: 'Meta', 32: 'Space',
+    13: 'Enter', 9: 'Tab', 37: '←', 38: '↑', 39: '→', 40: '↓', 186: ';', 187: '=', 188: ',', 189: '-',
+    190: '.', 191: '/', 192: '`', 219: '[', 220: '\\', 221: ']', 222: "'"};
+
+function hotkeyName(keys){
+    return keys.map(code => {
+        if(KEY_NAMES[code])
+            return KEY_NAMES[code];
+        if(code >= 112 && code <= 123)
+            return 'F' + (code - 111);
+        if(code >= 96 && code <= 105)
+            return 'Num' + (code - 96);
+        return String.fromCharCode(code);
+    }).join('+');
+}
+
+function visibleEngineLinks(){
+    return Array.from(searchEngines.querySelectorAll('.node:not(.is-hidden):not(.separator) .engine-link'));
+}
+
+// Shows 1 to 9 on the first engines, Alt+number opens them
+function updateNumberBadges(){
+    searchEngines.querySelectorAll('.number-badge').forEach(badge => badge.remove());
+    visibleEngineLinks().slice(0, 9).forEach((link, index) => {
+        let badge = document.createElement('span');
+        badge.className = 'number-badge';
+        badge.textContent = index + 1;
+        link.appendChild(badge);
+    });
+}
+
+// Moves the focus between the engines with the arrow keys. The engines are shown
+// in a grid, up and down go to the engine above or below.
+function moveEngineFocus(current, key){
+    let links = visibleEngineLinks();
+    let index = links.indexOf(current);
+    if(index === -1)
+        return;
+
+    let top = current.getBoundingClientRect().top;
+    let columns = links.filter(link => Math.abs(link.getBoundingClientRect().top - top) < 2).length || 1;
+
+    let next = index;
+    if(key === 'ArrowRight') next = index + 1;
+    else if(key === 'ArrowLeft') next = index - 1;
+    else if(key === 'ArrowDown') next = index + columns;
+    else if(key === 'ArrowUp') next = index - columns;
+
+    if(next < 0){
+        highlightQueryBox();
+    }else if(next < links.length){
+        links[next].focus();
+    }
+}
+
+
+// ---------------------------------------------------------------- Recent queries
+
+const RECENT_KEY = 'toolbar_recent_queries';
+const RECENT_MAX = 8;
+let recentEnabled = false;
+
+function loadRecentQueries(callback){
+    chrome.storage.local.get(RECENT_KEY, values => {
+        callback(Array.isArray(values[RECENT_KEY]) ? values[RECENT_KEY] : []);
+    });
+}
+
+function rememberQuery(query){
+    // Nothing is remembered in incognito windows
+    if(!recentEnabled || !query || chrome.extension.inIncognitoContext)
+        return;
+    loadRecentQueries(list => {
+        list = [query].concat(list.filter(item => item !== query)).slice(0, RECENT_MAX);
+        chrome.storage.local.set({[RECENT_KEY]: list});
+    });
+}
+
+function showRecentQueries(){
+    let box = document.querySelector('.recent');
+    if(!recentEnabled || getQuery() || isSuggestionsActive()){
+        hideElement(box);
+        return;
+    }
+    loadRecentQueries(list => {
+        let items = box.querySelector('.recent-items');
+        items.textContent = '';
+        list.forEach(query => {
+            let chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'recent-chip';
+            chip.textContent = query;
+            chip.title = query;
+            chip.addEventListener('click', () => {
+                setQuery(query);
+                highlightQueryBox();
+                hideElement(box);
+            });
+            items.appendChild(chip);
+        });
+        if(list.length && !getQuery()){
+            showElement(box);
+        }else{
+            hideElement(box);
+        }
+    });
+}
+
+function setupRecentQueries(){
+    recentEnabled = true;
+
+    // Every search with a query is remembered, also the ones of the hotkeys
+    ['openEngine', 'openEngineInBackground', 'openAllInSubmenu'].forEach(name => {
+        let original = utils[name];
+        utils[name] = function(engine, selection){
+            rememberQuery(typeof selection === 'string' ? selection.trim() : '');
+            return original.apply(this, arguments);
+        };
+    });
+
+    document.querySelector('.recent-clear').addEventListener('click', () => {
+        chrome.storage.local.remove(RECENT_KEY);
+        hideElement(document.querySelector('.recent'));
+        highlightQueryBox();
+    });
+
+    document.querySelector('.search-input').addEventListener('input', showRecentQueries);
+    showRecentQueries();
 }
 
 function highlightQueryBox(){
@@ -209,36 +364,32 @@ function createEngineNodes(engines, options, in_submenu, backCallback){
             a.addEventListener('click', (e) => {
                 e.stopPropagation()
                 e.preventDefault()
-                if(hasQuery()){
-                    utils.openEngine(en, getQuery());
-                    if(en.hide_on_click){
-                        window.close();
-                    }
-                }else{
-                    highlightQueryBox();
-                }
+                openEngineFromToolbar(en, e.ctrlKey || e.metaKey)
             })
         }
 
-        // Middle click
+        // Middle click: the search opens in a background tab and the popup stays open,
+        // so the same query can be searched with several engines
         a.addEventListener('auxclick', (e) => {
+            if(e.button !== 1)
+                return;
             e.stopPropagation()
-            if(!hasQuery()){
-                e.preventDefault()
-                highlightQueryBox();
-            }else if(isSpecialSearchEngine(en)){
-                e.preventDefault()
-            }else if(en.is_submenu){
-                e.stopPropagation()
-                e.preventDefault()
-                if(en.openall){
+            e.preventDefault()
+            if(en.is_submenu){
+                if(en.openall && getQuery()){
                     utils.openAllInSubmenu(en, getQuery());
-                    if(en.hide_on_click){
-                        window.close();
-                    }
                 }
+            }else{
+                openEngineFromToolbar(en, true)
             }
         })
+
+        if(en.hotkey && options.toolbar_popup_hotkeys){
+            let hint = document.createElement('kbd')
+            hint.className = 'hotkey-hint'
+            hint.textContent = hotkeyName(en.hotkey)
+            a.appendChild(hint)
+        }
 
     });
 
@@ -339,10 +490,44 @@ chrome.runtime.sendMessage({action:"getContentScriptData"}, function(response){
     }
 
     if(response.options.toolbar_popup_hotkeys){
-        SearchEngineHotKeys(response.engines, response.options, utils);
+        // The query box is the popup's own input, so the hotkeys always work there.
+        SearchEngineHotKeys(response.engines, Object.assign({}, response.options, {show_in_inputs: true}), utils);
     }
 
     let engineNodes = createEngineNodes(response.engines, response.options, false)
+
+    if(response.options.toolbar_recent_queries){
+        setupRecentQueries();
+    }
+
+    // Alt+1 to Alt+9 open the engines with the numbers, Alt+Shift+number in the background.
+    // The arrow keys move between the engines.
+    document.addEventListener('keydown', e => {
+        if(e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-9]$/.test(e.code)){
+            let link = visibleEngineLinks()[parseInt(e.code.slice(5), 10) - 1];
+            if(link){
+                e.preventDefault();
+                link.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, shiftKey: e.shiftKey, ctrlKey: e.shiftKey}));
+            }
+            return;
+        }
+
+        let onLink = e.target.classList && e.target.classList.contains('engine-link');
+        if(onLink && ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].indexOf(e.key) !== -1){
+            e.preventDefault();
+            moveEngineFocus(e.target, e.key);
+        }else if(onLink && e.key === 'Escape'){
+            e.preventDefault();
+            highlightQueryBox();
+        }else if(e.target.classList && e.target.classList.contains('search-input') && e.key === 'ArrowDown'
+                && !isSuggestionsActive()){
+            let links = visibleEngineLinks();
+            if(links.length){
+                e.preventDefault();
+                links[0].focus();
+            }
+        }
+    });
 
 
     chrome.runtime.sendMessage({action:"getToolbarIcons"}, function(response){

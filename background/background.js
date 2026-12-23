@@ -70,7 +70,8 @@ function openAllUrls(request, sendResponse, parent_tab){
 
         // If we open multiple urls, and the newtabs option is off, we open the first tab in the
         // current tab. The engine can negate the newtabs option.
-        if(i == 0 && Boolean(opt.newtab) == Boolean(urls[i].negate_newtab)){
+        // The toolbar popup opens searches in background tabs with CTRL+click or a middle click
+        if(i == 0 && !request.force_background && Boolean(opt.newtab) == Boolean(urls[i].negate_newtab)){
             if(parent_tab != undefined && parent_tab.id >= 0)
                 chrome.tabs.update(parent_tab.id, {url: urls[i].url});
             else
@@ -80,7 +81,7 @@ function openAllUrls(request, sendResponse, parent_tab){
 
         var tab_opts = {
             'url' : urls[i].url,
-            'active' : !_shouldOpenInNewTab(opt.background_tab, request.in_background_tab),
+            'active' : request.force_background ? false : !_shouldOpenInNewTab(opt.background_tab, request.in_background_tab),
         };
 
         if(parent_tab != undefined){

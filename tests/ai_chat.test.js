@@ -17,6 +17,7 @@ function harness({url = 'https://gemini.google.com/app?custom_query=test&keep=1'
         frames = false,             // the page has requestAnimationFrame, the frames are made with frame()
         chatDelay = 0,              // ms until the chat shows the temporary chat that its button already shows
         generating = false,         // an answer is generated, the send button is the stop button
+        lexical = false,            // the editor is a Lexical editor, like the one of Gemini since 2026-12
         } = {}) {
     const observers = new Set(), storage = new Map(Object.entries(initialStorage)), timers = new Map();
     const requirePrivate = url.includes('claude.ai')
@@ -79,6 +80,42 @@ function harness({url = 'https://gemini.google.com/app?custom_query=test&keep=1'
     };
     const window = new EventTarget();
     window.location = {replace(href) {state.replaced = href;}};
+    const lexicalGlobals = {};
+    if (lexical) {
+        // Lexical takes over the selection of the page only a moment after it was set. Until then
+        // a paste or typed text is added to the text. 'delete' does nothing, 'insertText' drops the
+        // line breaks, and the data of an input event is taken as typed text.
+        let selectedAt = null;
+        const synced = () => selectedAt !== null && state.now > selectedAt;
+        const put = text => {
+            editor.textContent = synced() ? text : editor.textContent + text;
+            selectedAt = null;
+            state.typed = (state.typed || 0) + 1;
+        };
+        editor.hasAttribute = name => name === 'data-lexical-editor';
+        editor.dispatchEvent = event => {
+            if (event.type === 'paste') {
+                put(event.clipboardData.getData('text/plain'));
+                wake();
+                return false;
+            }
+            if (event.type === 'input' && event.data) editor.textContent += event.data;
+            wake();
+            return true;
+        };
+        document.execCommand = (command, ui, value) => {
+            if (command === 'insertText') put(value.replace(/\n/g, ''));
+            return true;
+        };
+        document.createRange = () => ({selectNodeContents(node) {assert.equal(node, editor);}});
+        window.getSelection = () => ({removeAllRanges() {}, addRange() {selectedAt = state.now;}});
+        lexicalGlobals.DataTransfer = class {
+            constructor() {this.data = {};}
+            setData(type, value) {this.data[type] = value;}
+            getData(type) {return this.data[type];}
+        };
+        lexicalGlobals.ClipboardEvent = class {constructor(type, init) {this.type = type; Object.assign(this, init);}};
+    }
     setUrl(url);
     window.history = {state: {marker: 1}, replaceState(value, title, href) {
         this.state = value; setUrl(href); window.navigation.dispatchEvent(new Event('currententrychange'));
@@ -98,6 +135,7 @@ function harness({url = 'https://gemini.google.com/app?custom_query=test&keep=1'
         Date: class extends Date {static now() {return state.now;}},
         setTimeout(callback) {timers.set(++nextTimer, callback); return nextTimer;}, clearTimeout: id => timers.delete(id),
         InputEvent: UIEvent,
+        ...lexicalGlobals,
         ...(frames ? {requestAnimationFrame(callback) {rafQueue.push(callback); return rafQueue.length;}} : {}),
     });
     const startup = source.lastIndexOf('    init();');
@@ -446,4 +484,42 @@ test('gemini takes queries on the pages that start a chat', async () => {
         await h.start();
         assert.equal(h.state.sends, 1, url);
     }
+});
+
+test('lexical: the text is selected, then replaced by pasting it a moment later, and sent once', async () => {
+    const h = harness({lexical: true, storage: {}});
+    h.editor.textContent = 'a draft';
+    await h.start();
+    await h.settle(4);
+    assert.equal(h.editor.textContent, 'test');
+    assert.equal(h.state.typed, 1);
+    assert.equal(h.state.sends, 1);
+    assert.equal(h.state.sentText, 'test');
+});
+
+test('lexical: no input event adds the text a second time', async () => {
+    const h = harness({lexical: true, options: {ai_chat_gemini_temp_chat: false}});
+    await h.start();
+    await h.settle(4);
+    assert.equal(h.state.sentText, 'test');
+    assert.equal(h.state.sends, 1);
+});
+
+test('lexical: the line breaks of a multi-line query are kept', async () => {
+    const h = harness({lexical: true, url: 'https://gemini.google.com/app?q=line1%0Aline2',
+        readBack: text => text.replace(/\n/g, '\n\n')});
+    await h.start();
+    await h.settle(4);
+    assert.equal(h.state.sentText, 'line1\nline2');
+});
+
+test('lexical: an editor that keeps the wrong text gives up after three tries', async () => {
+    const h = harness({lexical: true, options: {ai_chat_gemini_temp_chat: false}});
+    h.editor.dispatchEvent = () => true;
+    h.document.execCommand = () => true;
+    await h.start();
+    await h.settle(10);
+    assert.equal(h.getState(), 'FAILED');
+    assert.equal(h.state.sends, 0);
+    assert.equal(h.getPendingQuery(), 'test');
 });

@@ -37,6 +37,10 @@ function hideSuggestions(){
 }
 
 function showSuggestions(){
+    let recent = document.querySelector('.recent');
+    if(recent){
+        recent.classList.add('is-hidden');
+    }
     suggestions.style.display = 'block';
     searchEngines.classList.add('with-suggestions')
 }

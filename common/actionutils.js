@@ -186,6 +186,16 @@ function BaseActionUtils(){
 
     }
 
+    // Opens the search in a new tab in the background, whatever the tab options are
+    this.openEngineInBackground = function(engine, selection){
+
+        chrome.runtime.sendMessage({
+            action:'openAllUrls', urlsWithOptions: [_this.createSearchUrlWithOptions(engine, selection)],
+            "selection" : selection, "force_background" : true,
+        });
+
+    }
+
     this.openAllInSubmenu = function(engine, selection){
 
         var urls = _getAllUrlsWithOptions(engine.engines, selection, []);
@@ -197,6 +207,13 @@ function BaseActionUtils(){
 
     this.createSearchUrl = function(engine, selection){
 
+        // Without a search term the site of the engine is opened instead of an empty search
+        if(typeof selection === 'string' && selection.trim() === ''){
+            var home = _this.createHomeUrl(engine);
+            if(home)
+                return home;
+        }
+
         var url = _this.replaceSelection(engine.url, selection);
         url = _this.replaceVariables(url);
 
@@ -206,6 +223,31 @@ function BaseActionUtils(){
             return _this.createSpecialEncodingUrl(url);
         }
         return url;
+    }
+
+    // The page of the engine without the search: the search url up to the part that holds
+    // the search term, without its query string, e.g.
+    //   https://www.google.com/search?q=%s          -> https://www.google.com/search
+    //   https://en.wikipedia.org/wiki/%s            -> https://en.wikipedia.org/wiki/
+    //   https://dict.naver.com/#/search?query=%s    -> https://dict.naver.com/
+    // Returns null when the url has no search term or is not a web address (COPY, ...).
+    this.createHomeUrl = function(engine){
+        var url = String(engine.url || '').split('{POSTARGS}')[0].replace('{SPECIALENCODING}', '');
+        var index = url.search(/%s|\{%[^}]*s[^}]*\}/);
+        if(index === -1 || !/^https?:\/\//i.test(url))
+            return null;
+
+        var base = url.slice(0, index);
+        var cut = base.search(/[?#]/);
+        if(cut !== -1){
+            base = base.slice(0, cut);
+        }else{
+            base = base.slice(0, base.lastIndexOf('/') + 1);
+        }
+        // Only the scheme is left when the term is part of the host name
+        if(/^https?:\/\/$/i.test(base) || /^https?:\/$/i.test(base))
+            return null;
+        return _this.replaceVariables(base);
     }
 
     this.createPostUrl = function(url){

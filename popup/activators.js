@@ -244,9 +244,25 @@ function AutoActivator(_popup, _button, _options){
 
         });
 
+        // The button and the menu are in the way when typing goes on after selecting text
+        document.addEventListener('keydown', function(e){
+            if(!EventUtils.isTypingEvent(e))
+                return;
+            if(_lastTimer != undefined){
+                window.clearTimeout(_lastTimer);
+                _lastTimer = undefined;
+            }
+            if(_button.isActive())
+                _button.hide();
+            if(_popup.isActive() && !_isInside(e, _popup.getNode()))
+                _popup.hide();
+        }, true);
+
         document.addEventListener('mouseup', function(e){
 
-            if(_startedInInput && (!_options.show_in_inputs || !_options.auto_popup_in_inputs))
+            // A selection inside an input can also be made by starting the drag outside of it
+            var inInput = _startedInInput || EventUtils.selectionInInput();
+            if(inInput && (!_options.show_in_inputs || !_options.auto_popup_in_inputs))
                 return;
 
             if(e.button != 0 || _popup.isActive())
@@ -261,11 +277,16 @@ function AutoActivator(_popup, _button, _options){
                     _tryShow,
                     _options.auto_open_delay,
                     e,
-                    _options.auto_popup_relative_to_mouse || (_startedInInput && _options.auto_popup_in_inputs)
+                    _options.auto_popup_relative_to_mouse || inInput
                 );
             }
         });
 
+    }
+
+    function _isInside(e, node){
+        var path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
+        return path.indexOf(node) !== -1;
     }
 
     function _tryShow(e, relative_to_mouse){
@@ -274,6 +295,11 @@ function AutoActivator(_popup, _button, _options){
             _this.updatePopupSelection();
 
             var rect = _this.getSelectionRect();
+
+            // The selection inside an input, a textarea or a shadow root has no position on the
+            // page, the button would be shown in the top left corner
+            if(!rect || (rect.width === 0 && rect.height === 0) || EventUtils.selectionInInput())
+                relative_to_mouse = true;
 
             var x,y;
 

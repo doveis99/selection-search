@@ -20,6 +20,7 @@
 <script src="../common/encoding.js"></script>
 <script src="../common/actionutils.js"></script>
 <script src="options.js"></script>
+<script src="search.js"></script>
 
 </head>
 <body>
@@ -28,21 +29,32 @@
 
 <aside class="sidebar">
 	<div class="brand">
-		<img src="../img/icon48.png" width="36" height="36" alt="" />
+		<img src="../img/icon48.png" width="32" height="32" alt="" />
 		<div>
 			<h1 id="main-heading">Selection Search</h1>
 			<span class="brand-version" id="ext-version"></span>
 		</div>
 	</div>
 
+	<div class="settings-search">
+		<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+		<input type="search" id="settings-search" autocomplete="off" spellcheck="false" data-i18n-placeholder="search_placeholder" />
+	</div>
+
 	<nav class="nav" id="nav">
-		<a href="#tab-engines" data-tab="engines" data-i18n="nav_engines"></a>
-		<a href="#tab-general" data-tab="general" data-i18n="nav_general"></a>
-		<a href="#tab-popup" data-tab="popup" data-i18n="nav_popup"></a>
-		<a href="#tab-contextmenu" data-tab="contextmenu" data-i18n="nav_contextmenu"></a>
-		<a href="#tab-toolbar" data-tab="toolbar" data-i18n="nav_toolbar"></a>
-		<a href="#tab-sync" data-tab="sync" data-i18n="nav_sync"></a>
-		<a href="#tab-backup" data-tab="backup" data-i18n="nav_backup"></a>
+		<p class="nav-group" data-i18n="nav_group_search"></p>
+		<a href="#tab-engines" data-tab="engines"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span data-i18n="nav_engines"></span></a>
+		<a href="#tab-ai" data-tab="ai"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg><span data-i18n="nav_ai"></span></a>
+		<p class="nav-group" data-i18n="nav_group_menus"></p>
+		<a href="#tab-popup" data-tab="popup"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="11" rx="2.5"/><path d="M8 19.5h8M7.5 8.5h6M7.5 11.5h9"/></svg><span data-i18n="nav_popup"></span></a>
+		<a href="#tab-appearance" data-tab="appearance"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="15.5" cy="10" r="1.2"/><path d="M12 20.5c-1.5 0-2-1-2-2s1-2 2.5-2H15a3 3 0 0 0 3-3"/></svg><span data-i18n="nav_appearance"></span></a>
+		<a href="#tab-contextmenu" data-tab="contextmenu"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5l11 8.5-5 .8 2.8 5.7-2 1-2.8-5.7L5 17.5z"/></svg><span data-i18n="nav_contextmenu"></span></a>
+		<a href="#tab-toolbar" data-tab="toolbar"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="6" rx="2"/><path d="M14 9.5v4M10 13.5h8a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z"/></svg><span data-i18n="nav_toolbar"></span></a>
+		<p class="nav-group" data-i18n="nav_group_settings"></p>
+		<a href="#tab-general" data-tab="general"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4 5.3 5.3"/></svg><span data-i18n="nav_general"></span></a>
+		<a href="#tab-sites" data-tab="sites"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg><span data-i18n="nav_sites"></span></a>
+		<a href="#tab-sync" data-tab="sync"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 9A7.5 7.5 0 0 0 6 6.5L4.5 8M4.5 4v4h4M4.5 15A7.5 7.5 0 0 0 18 17.5l1.5-1.5M19.5 20v-4h-4"/></svg><span data-i18n="nav_sync"></span></a>
+		<a href="#tab-backup" data-tab="backup"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 17v1.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V17"/></svg><span data-i18n="nav_backup"></span></a>
 	</nav>
 
 	<div class="sidebar-footer">
@@ -54,13 +66,22 @@
 
 <main id="content">
 
+<div class="search-summary" id="search-summary">
+	<span id="search-summary-text"></span>
+	<button type="button" class="btn btn-ghost" id="search-clear" data-i18n="search_clear"></button>
+</div>
+<p class="search-empty" id="search-empty" data-i18n="search_no_results"></p>
 
-<!-- ===================================================== Search engines -->
+
+<!-- ===================================================== engines -->
 <section class="panel" id="panel-engines">
 
 	<header class="panel-header">
-		<h2 data-i18n="nav_engines"></h2>
-		<p data-i18n="engines_intro"></p>
+		<div class="panel-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></div>
+		<div class="panel-heading">
+			<h2 data-i18n="nav_engines"></h2>
+			<p data-i18n="engines_intro"></p>
+		</div>
 	</header>
 
 	<div class="card">
@@ -170,102 +191,21 @@
 			<p class="setting-desc" data-i18n-html="find_engines_ctrl_alt"></p>
 		</div>
 
-		<div class="setting-block">
-			<h4>mycroftproject.com</h4>
-			<p class="setting-desc" data-i18n-html="find_engines_mycroft"></p>
-
-			<form id="find-engines" action="https://mycroftproject.com/search-engines.php" method="get" target="_blank">
-				<input type="text" class="text-input" name="name" data-i18n-placeholder="find_engines_placeholder" />
-				<input type="hidden" name="opensearch" value="yes" />
-				<input type="submit" class="btn" data-i18n-value="find_engines_submit" />
-			</form>
-		</div>
 	</div>
 
 </section>
 
 
-<!-- ===================================================== General -->
-<section class="panel" id="panel-general">
+<!-- ===================================================== ai -->
+<section class="panel" id="panel-ai">
 
 	<header class="panel-header">
-		<h2 data-i18n="nav_general"></h2>
-		<p data-i18n="general_intro"></p>
+		<div class="panel-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg></div>
+		<div class="panel-heading">
+			<h2 data-i18n="nav_ai"></h2>
+			<p data-i18n="ai_intro"></p>
+		</div>
 	</header>
-
-	<div class="card">
-		<h3 class="card-title" data-i18n="general_open_heading"></h3>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-newtab" data-i18n="opt_newtab"></label>
-			</div>
-			<div class="setting-control"><input id="opt-newtab" class="switch" type="checkbox" name="newtab" /></div>
-		</div>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-background-tab" data-i18n="opt_background_tab"></label>
-				<p class="setting-desc" data-i18n="opt_background_tab_desc"></p>
-			</div>
-			<div class="setting-control"><input id="opt-background-tab" class="switch" type="checkbox" name="background_tab" /></div>
-		</div>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-open-new-tab-last" data-i18n="opt_open_new_tab_last"></label>
-				<p class="setting-desc" data-i18n="opt_open_new_tab_last_desc"></p>
-			</div>
-			<div class="setting-control"><input id="opt-open-new-tab-last" class="switch" type="checkbox" name="open_new_tab_last" /></div>
-		</div>
-
-		<div class="callout tip" data-i18n-html="pwa_tip"></div>
-	</div>
-
-	<div class="card">
-		<h3 class="card-title" data-i18n="general_menu_heading"></h3>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-allow-engines-without-selection" data-i18n="opt_allow_without_selection"></label>
-				<p class="setting-desc" data-i18n="opt_allow_without_selection_desc"></p>
-			</div>
-			<div class="setting-control"><input id="opt-allow-engines-without-selection" class="switch" type="checkbox" name="allow-engines-without-selection" /></div>
-		</div>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-separate-engines" data-i18n="opt_separate_engines"></label>
-				<p class="setting-desc" data-i18n="opt_separate_engines_desc"></p>
-				<p class="setting-desc note" id="wrap-edit-separate-engines" data-i18n="opt_separate_engines_edit"></p>
-			</div>
-			<div class="setting-control"><input id="opt-separate-engines" class="switch" type="checkbox" /></div>
-		</div>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-sort-by-click" data-i18n="opt_sort_by_click"></label>
-				<p class="setting-desc" data-i18n="opt_sort_by_click_desc"></p>
-			</div>
-			<div class="setting-control"><input id="opt-sort-by-click" class="switch" type="checkbox" /></div>
-		</div>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-selection-allow-newline" data-i18n="opt_allow_newline"></label>
-				<p class="setting-desc" data-i18n="opt_allow_newline_desc"></p>
-			</div>
-			<div class="setting-control"><input id="opt-selection-allow-newline" class="switch" type="checkbox" /></div>
-		</div>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-disable-extractform" data-i18n="opt_disable_extractform"></label>
-				<p class="setting-desc" data-i18n="opt_disable_extractform_desc"></p>
-			</div>
-			<div class="setting-control"><input id="opt-disable-extractform" class="switch" type="checkbox" /></div>
-		</div>
-	</div>
 
 	<div class="card">
 		<h3 class="card-title" data-i18n="ai_chat_heading"></h3>
@@ -346,12 +286,15 @@
 </section>
 
 
-<!-- ===================================================== Popup menu -->
+<!-- ===================================================== popup -->
 <section class="panel" id="panel-popup">
 
 	<header class="panel-header">
-		<h2 data-i18n="nav_popup"></h2>
-		<p data-i18n="popup_intro"></p>
+		<div class="panel-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="11" rx="2.5"/><path d="M8 19.5h8M7.5 8.5h6M7.5 11.5h9"/></svg></div>
+		<div class="panel-heading">
+			<h2 data-i18n="nav_popup"></h2>
+			<p data-i18n="popup_intro"></p>
+		</div>
 	</header>
 
 	<div class="card">
@@ -410,13 +353,6 @@
 				<div class="setting-control"><input type="checkbox" class="switch" id="auto_popup_relative_to_mouse" /></div>
 			</div>
 
-			<div class="setting">
-				<div class="setting-text">
-					<label class="setting-label" for="auto_popup_in_inputs" data-i18n="auto_in_inputs"></label>
-					<p class="setting-desc" data-i18n="auto_in_inputs_desc"></p>
-				</div>
-				<div class="setting-control"><input type="checkbox" class="switch" id="auto_popup_in_inputs" /></div>
-			</div>
 
 			<div class="setting">
 				<div class="setting-text">
@@ -450,8 +386,82 @@
 		</div>
 	</div>
 
+	<div class="card">
+		<h3 class="card-title" data-i18n="behavior_heading"></h3>
 
-	<div id="popup-advanced-options">
+		<div class="setting">
+			<div class="setting-text">
+				<span class="setting-label" data-i18n="input_mode_label"></span>
+				<p class="setting-desc" data-i18n="input_mode_desc"></p>
+			</div>
+			<div class="setting-control segmented">
+				<input id="input-mode-off" type="radio" value="off" name="input_mode" /><label for="input-mode-off" data-i18n="input_mode_off"></label>
+				<input id="input-mode-ctrl" type="radio" value="ctrl_click" name="input_mode" /><label for="input-mode-ctrl" data-i18n="input_mode_ctrl_click"></label>
+				<input id="input-mode-button" type="radio" value="button" name="input_mode" /><label for="input-mode-button" data-i18n="input_mode_button"></label>
+			</div>
+		</div>
+
+		<div class="setting">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-hide-on-click" data-i18n="opt_hide_on_click"></label>
+				<p class="setting-desc" data-i18n="opt_hide_on_click_desc"></p>
+			</div>
+			<div class="setting-control"><input id="opt-hide-on-click" class="switch" type="checkbox" name="hide-on-click" /></div>
+		</div>
+
+		<div class="setting">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-open-on-dblclick" data-i18n="opt_open_on_dblclick"></label>
+				<p class="setting-desc" data-i18n="opt_open_on_dblclick_desc"></p>
+			</div>
+			<div class="setting-control"><input id="opt-open-on-dblclick" class="switch" type="checkbox" name="open-on-dblclick" /></div>
+		</div>
+
+
+		<div class="setting">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-selection-length-limit" data-i18n="opt_selection_length_limit"></label>
+				<p class="setting-desc" data-i18n="opt_selection_length_limit_desc"></p>
+			</div>
+			<div class="setting-control">
+				<input id="opt-selection-length-limit" class="number-input" type="number" name="selection-length-limit" min="0" data-i18n-placeholder="no_limit" />
+				<span class="unit" data-i18n="unit_chars"></span>
+			</div>
+		</div>
+
+		<div class="setting">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-auto-hide-delay" data-i18n="opt_auto_hide_delay"></label>
+				<p class="setting-desc" data-i18n="opt_auto_hide_delay_desc"></p>
+			</div>
+			<div class="setting-control">
+				<input id="opt-auto-hide-delay" class="number-input" type="number" name="auto-hide-delay" min="0" placeholder="0" />
+				<span class="unit">ms</span>
+			</div>
+		</div>
+
+		<div class="setting">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-hide-on-scroll" data-i18n="opt_hide_on_scroll"></label>
+				<p class="setting-desc" data-i18n="opt_hide_on_scroll_desc"></p>
+			</div>
+			<div class="setting-control"><input id="opt-hide-on-scroll" class="switch" type="checkbox" name="hide-on-scroll" /></div>
+		</div>
+	</div>
+
+</section>
+
+
+<!-- ===================================================== appearance -->
+<section class="panel" id="panel-appearance">
+
+	<header class="panel-header">
+		<div class="panel-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="15.5" cy="10" r="1.2"/><path d="M12 20.5c-1.5 0-2-1-2-2s1-2 2.5-2H15a3 3 0 0 0 3-3"/></svg></div>
+		<div class="panel-heading">
+			<h2 data-i18n="nav_appearance"></h2>
+			<p data-i18n="appearance_intro"></p>
+		</div>
+	</header>
 
 	<div class="card">
 		<h3 class="card-title" id="head-styling" data-i18n="styling_heading"></h3>
@@ -467,13 +477,6 @@
 			</div>
 		</div>
 
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="circular_menu" data-i18n="styling_circular"></label>
-				<p class="setting-desc" data-i18n="styling_circular_desc"></p>
-			</div>
-			<div class="setting-control"><input type="checkbox" class="switch" id="circular_menu" /></div>
-		</div>
 
 		<h4 class="subheading" data-i18n="styling_preview"></h4>
 		<div class="preview-area">
@@ -511,7 +514,6 @@
 		</div>
 	</div>
 
-
 	<div class="card">
 		<h3 class="card-title" data-i18n="display_heading"></h3>
 
@@ -542,116 +544,18 @@
 		</div>
 	</div>
 
-
-	<div class="card">
-		<h3 class="card-title" data-i18n="behavior_heading"></h3>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-show-in-inputs" data-i18n="opt_show_in_inputs"></label>
-				<p class="setting-desc" data-i18n="opt_show_in_inputs_desc"></p>
-			</div>
-			<div class="setting-control"><input id="opt-show-in-inputs" class="switch" type="checkbox" name="show_in_inputs" /></div>
-		</div>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-hide-on-click" data-i18n="opt_hide_on_click"></label>
-				<p class="setting-desc" data-i18n="opt_hide_on_click_desc"></p>
-			</div>
-			<div class="setting-control"><input id="opt-hide-on-click" class="switch" type="checkbox" name="hide-on-click" /></div>
-		</div>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-open-on-dblclick" data-i18n="opt_open_on_dblclick"></label>
-				<p class="setting-desc" data-i18n="opt_open_on_dblclick_desc"></p>
-			</div>
-			<div class="setting-control"><input id="opt-open-on-dblclick" class="switch" type="checkbox" name="open-on-dblclick" /></div>
-		</div>
-
-		<div class="setting nested">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-dblclick-in-inputs" data-i18n="opt_dblclick_in_inputs"></label>
-			</div>
-			<div class="setting-control"><input id="opt-dblclick-in-inputs" class="switch" type="checkbox" name="dblclick-in-inputs" /></div>
-		</div>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-selection-length-limit" data-i18n="opt_selection_length_limit"></label>
-				<p class="setting-desc" data-i18n="opt_selection_length_limit_desc"></p>
-			</div>
-			<div class="setting-control">
-				<input id="opt-selection-length-limit" class="number-input" type="number" name="selection-length-limit" min="0" data-i18n-placeholder="no_limit" />
-				<span class="unit" data-i18n="unit_chars"></span>
-			</div>
-		</div>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-auto-hide-delay" data-i18n="opt_auto_hide_delay"></label>
-				<p class="setting-desc" data-i18n="opt_auto_hide_delay_desc"></p>
-			</div>
-			<div class="setting-control">
-				<input id="opt-auto-hide-delay" class="number-input" type="number" name="auto-hide-delay" min="0" placeholder="0" />
-				<span class="unit">ms</span>
-			</div>
-		</div>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-hide-on-scroll" data-i18n="opt_hide_on_scroll"></label>
-				<p class="setting-desc" data-i18n="opt_hide_on_scroll_desc"></p>
-			</div>
-			<div class="setting-control"><input id="opt-hide-on-scroll" class="switch" type="checkbox" name="hide-on-scroll" /></div>
-		</div>
-	</div>
-
-
-	<div class="card">
-		<h3 class="card-title" id="head-blacklist" data-i18n="blacklist_heading"></h3>
-
-		<p class="setting-desc">
-			<span data-i18n="blacklist_desc"></span>
-			<a href="#" id="show-blacklist-info" class="toggle-link" data-i18n="blacklist_show_syntax"></a>
-		</p>
-
-		<div class="help-box blacklist-info">
-			<p data-i18n="blacklist_syntax_intro"></p>
-			<pre data-i18n="blacklist_syntax"></pre>
-		</div>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-use-whitelist" data-i18n="opt_use_whitelist"></label>
-				<p class="setting-desc" data-i18n="opt_use_whitelist_desc"></p>
-			</div>
-			<div class="setting-control"><input id="opt-use-whitelist" class="switch" type="checkbox" name="use-whitelist" /></div>
-		</div>
-
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-use-blacklist-for-hotkeys" data-i18n="opt_use_blacklist_for_hotkeys"></label>
-				<p class="setting-desc" data-i18n="opt_use_blacklist_for_hotkeys_desc"></p>
-			</div>
-			<div class="setting-control"><input id="opt-use-blacklist-for-hotkeys" class="switch" type="checkbox" name="use-for-hotkeys" /></div>
-		</div>
-
-		<textarea id="blacklist-definitions" class="code-input" rows="8" spellcheck="false" data-i18n-placeholder="blacklist_placeholder"></textarea>
-	</div>
-
-	</div>
-
 </section>
 
 
-<!-- ===================================================== Context menu -->
+<!-- ===================================================== contextmenu -->
 <section class="panel" id="panel-contextmenu">
 
 	<header class="panel-header">
-		<h2 data-i18n="nav_contextmenu"></h2>
-		<p data-i18n="contextmenu_intro"></p>
+		<div class="panel-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5l11 8.5-5 .8 2.8 5.7-2 1-2.8-5.7L5 17.5z"/></svg></div>
+		<div class="panel-heading">
+			<h2 data-i18n="nav_contextmenu"></h2>
+			<p data-i18n="contextmenu_intro"></p>
+		</div>
 	</header>
 
 	<div class="card">
@@ -667,25 +571,17 @@
 </section>
 
 
-<!-- ===================================================== Toolbar popup -->
+<!-- ===================================================== toolbar -->
 <section class="panel" id="panel-toolbar">
 
 	<header class="panel-header">
-		<h2 data-i18n="nav_toolbar"></h2>
-		<p data-i18n-html="toolbar_intro"></p>
+		<div class="panel-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="6" rx="2"/><path d="M14 9.5v4M10 13.5h8a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z"/></svg></div>
+		<div class="panel-heading">
+			<h2 data-i18n="nav_toolbar"></h2>
+			<p data-i18n-html="toolbar_intro"></p>
+		</div>
 	</header>
 
-	<div class="card">
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="toolbar_popup_option" data-i18n="toolbar_enable"></label>
-				<p class="setting-desc" data-i18n="toolbar_enable_desc"></p>
-			</div>
-			<div class="setting-control"><input id="toolbar_popup_option" class="switch" type="checkbox" /></div>
-		</div>
-	</div>
-
-	<div id="toolbar_popup_active">
 
 	<div class="card">
 		<h3 class="card-title" id="head-toolbar-popup-style" data-i18n="toolbar_options_heading"></h3>
@@ -722,6 +618,14 @@
 			<div class="setting-control"><input id="opt-toolbar-popup-suggestions" class="switch" type="checkbox" name="toolbar_suggestions" /></div>
 		</div>
 
+		<div class="setting">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-toolbar-recent-queries" data-i18n="toolbar_recent"></label>
+				<p class="setting-desc" data-i18n="toolbar_recent_desc"></p>
+			</div>
+			<div class="setting-control"><input id="opt-toolbar-recent-queries" class="switch" type="checkbox" /></div>
+		</div>
+
 		<p class="advanced-toolbar-opts-toggle"><a href="#" id="show-advanced-toolbar-opts" class="toggle-link" data-i18n="toolbar_css_toggle"></a></p>
 
 		<div id="toolbar-advanced-options">
@@ -730,41 +634,165 @@
 		</div>
 	</div>
 
+
+</section>
+
+
+<!-- ===================================================== general -->
+<section class="panel" id="panel-general">
+
+	<header class="panel-header">
+		<div class="panel-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4 5.3 5.3"/></svg></div>
+		<div class="panel-heading">
+			<h2 data-i18n="nav_general"></h2>
+			<p data-i18n="general_intro"></p>
+		</div>
+	</header>
+
+	<div class="card">
+		<h3 class="card-title" data-i18n="general_open_heading"></h3>
+
+		<div class="setting">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-newtab" data-i18n="opt_newtab"></label>
+			</div>
+			<div class="setting-control"><input id="opt-newtab" class="switch" type="checkbox" name="newtab" /></div>
+		</div>
+
+		<div class="setting nested">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-background-tab" data-i18n="opt_background_tab"></label>
+				<p class="setting-desc" data-i18n="opt_background_tab_desc"></p>
+			</div>
+			<div class="setting-control"><input id="opt-background-tab" class="switch" type="checkbox" name="background_tab" /></div>
+		</div>
+
+		<div class="setting">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-open-new-tab-last" data-i18n="opt_open_new_tab_last"></label>
+				<p class="setting-desc" data-i18n="opt_open_new_tab_last_desc"></p>
+			</div>
+			<div class="setting-control"><input id="opt-open-new-tab-last" class="switch" type="checkbox" name="open_new_tab_last" /></div>
+		</div>
+
+		<div class="callout tip" data-i18n-html="pwa_tip"></div>
+	</div>
+
+	<div class="card">
+		<h3 class="card-title" data-i18n="general_menu_heading"></h3>
+
+		<div class="setting">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-allow-engines-without-selection" data-i18n="opt_allow_without_selection"></label>
+				<p class="setting-desc" data-i18n="opt_allow_without_selection_desc"></p>
+			</div>
+			<div class="setting-control"><input id="opt-allow-engines-without-selection" class="switch" type="checkbox" name="allow-engines-without-selection" /></div>
+		</div>
+
+		<div class="setting">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-separate-engines" data-i18n="opt_separate_engines"></label>
+				<p class="setting-desc" data-i18n="opt_separate_engines_desc"></p>
+				<p class="setting-desc note" id="wrap-edit-separate-engines" data-i18n="opt_separate_engines_edit"></p>
+			</div>
+			<div class="setting-control"><input id="opt-separate-engines" class="switch" type="checkbox" /></div>
+		</div>
+
+		<div class="setting">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-sort-by-click" data-i18n="opt_sort_by_click"></label>
+				<p class="setting-desc" data-i18n="opt_sort_by_click_desc"></p>
+			</div>
+			<div class="setting-control"><input id="opt-sort-by-click" class="switch" type="checkbox" /></div>
+		</div>
+
+		<div class="setting">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-selection-allow-newline" data-i18n="opt_allow_newline"></label>
+				<p class="setting-desc" data-i18n="opt_allow_newline_desc"></p>
+			</div>
+			<div class="setting-control"><input id="opt-selection-allow-newline" class="switch" type="checkbox" /></div>
+		</div>
+
+		<div class="setting">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-disable-extractform" data-i18n="opt_disable_extractform"></label>
+				<p class="setting-desc" data-i18n="opt_disable_extractform_desc"></p>
+			</div>
+			<div class="setting-control"><input id="opt-disable-extractform" class="switch" type="checkbox" /></div>
+		</div>
 	</div>
 
 </section>
 
 
-<!-- ===================================================== Sync -->
+<!-- ===================================================== sites -->
+<section class="panel" id="panel-sites">
+
+	<header class="panel-header">
+		<div class="panel-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg></div>
+		<div class="panel-heading">
+			<h2 data-i18n="nav_sites"></h2>
+			<p data-i18n="sites_intro"></p>
+		</div>
+	</header>
+
+	<div class="card">
+		<h3 class="card-title" id="head-blacklist" data-i18n="blacklist_heading"></h3>
+
+		<p class="setting-desc">
+			<span data-i18n="blacklist_desc"></span>
+			<a href="#" id="show-blacklist-info" class="toggle-link" data-i18n="blacklist_show_syntax"></a>
+		</p>
+
+		<div class="help-box blacklist-info">
+			<p data-i18n="blacklist_syntax_intro"></p>
+			<pre data-i18n="blacklist_syntax"></pre>
+		</div>
+
+		<div class="setting">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-use-whitelist" data-i18n="opt_use_whitelist"></label>
+				<p class="setting-desc" data-i18n="opt_use_whitelist_desc"></p>
+			</div>
+			<div class="setting-control"><input id="opt-use-whitelist" class="switch" type="checkbox" name="use-whitelist" /></div>
+		</div>
+
+		<div class="setting">
+			<div class="setting-text">
+				<label class="setting-label" for="opt-use-blacklist-for-hotkeys" data-i18n="opt_use_blacklist_for_hotkeys"></label>
+				<p class="setting-desc" data-i18n="opt_use_blacklist_for_hotkeys_desc"></p>
+			</div>
+			<div class="setting-control"><input id="opt-use-blacklist-for-hotkeys" class="switch" type="checkbox" name="use-for-hotkeys" /></div>
+		</div>
+
+		<textarea id="blacklist-definitions" class="code-input" rows="8" spellcheck="false" data-i18n-placeholder="blacklist_placeholder"></textarea>
+	</div>
+
+</section>
+
+
+<!-- ===================================================== sync -->
 <section class="panel" id="panel-sync">
 
 	<header class="panel-header">
-		<h2 data-i18n="nav_sync"></h2>
-		<p data-i18n="sync_intro"></p>
+		<div class="panel-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 9A7.5 7.5 0 0 0 6 6.5L4.5 8M4.5 4v4h4M4.5 15A7.5 7.5 0 0 0 18 17.5l1.5-1.5M19.5 20v-4h-4"/></svg></div>
+		<div class="panel-heading">
+			<h2 data-i18n="nav_sync"></h2>
+			<p data-i18n="sync_intro"></p>
+		</div>
 	</header>
 
 	<div class="card">
 		<div class="setting">
 			<div class="setting-text">
-				<label class="setting-label" for="opt-sync-engines" data-i18n="sync_engines"></label>
-				<p class="setting-desc" data-i18n="sync_engines_desc"></p>
+				<label class="setting-label" for="opt-sync" data-i18n="sync_all"></label>
+				<p class="setting-desc" data-i18n="sync_all_desc"></p>
 			</div>
-			<div class="setting-control"><input id="opt-sync-engines" class="switch" type="checkbox" name="sync-engines" /></div>
+			<div class="setting-control"><input id="opt-sync" class="switch" type="checkbox" /></div>
 		</div>
 
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-sync-settings" data-i18n="sync_settings"></label>
-			</div>
-			<div class="setting-control"><input id="opt-sync-settings" class="switch" type="checkbox" name="sync-settings" /></div>
-		</div>
 
-		<div class="setting">
-			<div class="setting-text">
-				<label class="setting-label" for="opt-sync-style" data-i18n="sync_style"></label>
-			</div>
-			<div class="setting-control"><input id="opt-sync-style" class="switch" type="checkbox" /></div>
-		</div>
 
 		<p class="callout warning" data-i18n="sync_warning"></p>
 	</div>
@@ -772,12 +800,15 @@
 </section>
 
 
-<!-- ===================================================== Backup -->
+<!-- ===================================================== backup -->
 <section class="panel" id="panel-backup">
 
 	<header class="panel-header">
-		<h2 data-i18n="nav_backup"></h2>
-		<p data-i18n="backup_intro"></p>
+		<div class="panel-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 17v1.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V17"/></svg></div>
+		<div class="panel-heading">
+			<h2 data-i18n="nav_backup"></h2>
+			<p data-i18n="backup_intro"></p>
+		</div>
 	</header>
 
 	<div class="card" id="export-settings">
@@ -999,21 +1030,7 @@
 </textarea>
 
 
-<textarea class="theme_def" name="Rounded gradient" id="theme_4">
-.popup {
- background: -webkit-gradient(linear, left top, left bottom, from(#E0DFDC), to(#B9B8B6));
- -webkit-border-radius: 5px;
-}
-.popup a:hover, .popup a.active{
- background: #E0DFDD;
-}
-</textarea>
 
-<textarea class="theme_def" name="Transparent" id="theme_5">
-.popup {
- opacity: 0.9;
-}
-</textarea>
 
 <textarea class="theme_def" name="Dark" id="theme_6">
 .popup{
@@ -1030,94 +1047,9 @@
 }
 </textarea>
 
-<textarea class="theme_def" name="Animations" id="theme_7">
-.popup{
- width: 13em;
- -webkit-border-radius: 8px;
-}
-.popup img{
- -webkit-border-radius: 8px;
- -webkit-transition: all 0.2s ease-in;
-}
-.popup a:hover img{
- -webkit-border-radius: 2px;
- -webkit-box-shadow: 1px 1px 3px #303030;
-  -webkit-transform: rotate(360deg) scale(1.5);
- margin-right: 10px;
-}
-.popup a{
- -webkit-transition: all 0.2s ease-in;
-}
-.popup a:hover{
- font-weight: bold;
-}
-</textarea>
-
-<textarea class="theme_def" name="Animations 2" id="theme_8">
-.popup .engine-name, .popup.mainmenu > li:first-child{
- display: none;
-}
-.popup a, .popup li{
- display: inline-block; padding: 0.2em;
-}
-.popup img{
- margin: 0; padding: 0;
-}
-.popup {
- width: auto;
- padding: 0.1em 0.2em;
- -webkit-border-radius: 5px;
- white-space:nowrap;
-}
-.popup img{
- -webkit-border-radius: 8px;
- -webkit-transition: all 0.2s ease-in;
-}
-.popup a:hover img{
- -webkit-border-radius: 2px;
- -webkit-box-shadow: 1px 1px 3px #303030;
-  -webkit-transform: rotate(360deg) scale(1.5);
- margin-right: 3px;
-}
-.popup a{
- -webkit-transition: all 0.2s ease-in;
-}
-.popup a:hover{
- font-weight: bold;
- background: none;
-}
-.popup .engine-separator{
- width: 1px; height: 20px; margin: 0 3px 3px 3px; padding: 0; vertical-align: middle;
-}
-/*CONFIG_START{"submenu_position":"topright","submenu_corner":"bottomleft"}CONFIG_END*/
-</textarea>
 
 
-<textarea id="circular-style" style="display: none;">
-.mainmenu {
- border-color: #333;
- pointer-events: none;
-}
-.mainmenu *{
- pointer-events: auto;
-}
-.submenu{
-  border-color: #444;
-}
-.popup img{
- -webkit-filter: grayscale(75%);
- transition: -webkit-filter 0.5s ease-in-out;
-}
-.popup a:hover img, .popup a.active img{
- -webkit-filter: grayscale(10%);
-}
-.popup a:hover{
- background: none;
-}
-.popup .engine-separator{
- background: #aaa;
-}
-</textarea>
+
 
 
 <!-- The is used to check if someone with an older version of the extension have changed the stylesheet.

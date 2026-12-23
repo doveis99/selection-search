@@ -79,6 +79,10 @@
     // The page takes over typed text a moment later. Clicking earlier sends what the page
     // had before, e.g. a draft it restored.
     const TEXT_SETTLE_DELAY = 200;
+    // Gemini's editor (Lexical) takes over the selection of the page a moment later
+    const LEXICAL_SELECT_DELAY = 100;
+    // How often the text is pasted into it before giving up
+    const LEXICAL_MAX_TRIES = 3;
 
     // Must match the defaults in background/storage.js
     const DEFAULT_OPTIONS = {
@@ -106,6 +110,8 @@
     let sendClicks = 0;
     let lastSendClickAt = 0;
     let retypes = 0;
+    let lexicalSelectedAt = 0;  // when the text of a Lexical editor was selected to be replaced
+    let lexicalTries = 0;
     let machineStartedAt = 0;   // when the current query was started
     let readySince = 0;         // since when the page is loaded and drawn
     let privateSince = 0;       // since when the private chat is active
@@ -203,6 +209,7 @@
             enablePrivate: enableGeminiTempChat,
             privateIsButton: true,
             editorSelectors: [
+                '[data-test-id="prompt-input"][contenteditable="true"]',
                 'div[aria-label="Gemini 프롬프트 입력"][contenteditable="true"]',
                 'div[aria-label="Enter a prompt here"][contenteditable="true"]',
                 '[data-placeholder="Gemini에게 물어보기"][contenteditable="true"]',
@@ -211,6 +218,7 @@
                 '.ql-editor[contenteditable="true"]'
             ],
             sendSelector: [
+                'button[data-test-id="send-button"]',
                 'gem-icon-button.send-button',
                 '.send-button',
                 'button[aria-label="메시지 보내기"]',
@@ -221,6 +229,7 @@
                 'button[data-testid*="send"]'
             ].join(', '),
             stopSelector: [
+                'button[data-test-id="stop-button"]',
                 'gem-icon-button.send-button.stop',
                 'button[aria-label*="중지"]',
                 'button[aria-label*="Stop"]',
@@ -240,8 +249,9 @@
                 'button[aria-haspopup="menu"][aria-label*="업로드"]',
                 'button[aria-haspopup="menu"][aria-label*="Upload" i]'
             ].join(', '),
-            attachmentSelector: 'uploader-file-preview, .file-preview-chip, .gem-attachment',
-            uploadingSelector: 'uploader-file-preview mat-spinner, .gem-attachment-content.loading, .gem-attachment-loading-container',
+            // The list of the attached files has no class or test id, its items show the image
+            attachmentSelector: 'uploader-file-preview, .file-preview-chip, .gem-attachment, li:has(img[src^="blob:"])',
+            uploadingSelector: 'uploader-file-preview mat-spinner, .gem-attachment-content.loading, .gem-attachment-loading-container, li:has(img[src^="blob:"]) [role="progressbar"]',
             // The preview of the image is rendered a moment after it was handed over, and
             // there is no upload indicator before that, so the message waits for it
             attachmentRequiredToSend: true,
@@ -855,6 +865,64 @@
         });
     }
 
+    // Gemini's editor is a Lexical editor, which keeps its own model of the text and its own
+    // selection. It does not take document.execCommand('delete'), drops the line breaks of
+    // 'insertText', and takes the data of an input event as typed text, so an input event that
+    // is dispatched after typing adds the text a second time. A pasted text replaces the
+    // selection and keeps the line breaks, but only when the editor has taken over the
+    // selection of the page, which it does a moment after it was set.
+    function isLexicalEditor(editor) {
+        return typeof editor.hasAttribute === 'function' && editor.hasAttribute('data-lexical-editor');
+    }
+
+    function selectEditorContents(editor) {
+        editor.focus();
+        const range = document.createRange();
+        range.selectNodeContents(editor);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+    }
+
+    // Returns true when the editor took the paste
+    function pasteText(editor, text) {
+        const transfer = new DataTransfer();
+        transfer.setData('text/plain', text);
+        return !editor.dispatchEvent(new ClipboardEvent('paste', {clipboardData: transfer, bubbles: true, cancelable: true}));
+    }
+
+    // Selects the text of the editor, replaces it a moment later and checks it in the next step
+    function injectLexical(editor) {
+        if (getEditorText(editor) === normalizeText(targetQuery)) {
+            lexicalSelectedAt = 0;
+            lexicalTries = 0;
+            queryTyped();
+            return;
+        }
+        if (!lexicalSelectedAt) {
+            if (lexicalTries >= LEXICAL_MAX_TRIES) {
+                fail(i18n('ai_chat_insert_failed', [site.name]));
+                return;
+            }
+            selectEditorContents(editor);
+            lexicalSelectedAt = Date.now();
+            scheduleProcess(LEXICAL_SELECT_DELAY);
+            return;
+        }
+        if (Date.now() - lexicalSelectedAt < LEXICAL_SELECT_DELAY) {
+            scheduleProcess(LEXICAL_SELECT_DELAY);
+            return;
+        }
+        lexicalSelectedAt = 0;
+        lexicalTries += 1;
+        editor.focus();
+        if (!pasteText(editor, targetQuery)) {
+            logDebug('The editor did not take the paste, typing the text');
+            document.execCommand('insertText', false, targetQuery.replace(/\s*\n\s*/g, ' '));
+        }
+        scheduleProcess(LEXICAL_SELECT_DELAY);
+    }
+
     function handleInjectQuery() {
         const editor = getPromptEditor();
         if (!editor) {
@@ -868,6 +936,11 @@
 
         if (!isPageReady()) {
             scheduleProcess(100);
+            return;
+        }
+
+        if (isLexicalEditor(editor)) {
+            injectLexical(editor);
             return;
         }
 
@@ -895,6 +968,10 @@
             fail(i18n('ai_chat_insert_failed', [site.name]));
             return;
         }
+        queryTyped();
+    }
+
+    function queryTyped() {
         textTypedAt = Date.now();
         if (shouldSend()) {
             transitionTo(STATE.SENDING);
@@ -980,6 +1057,8 @@
         sendRequested = false;
         sendClicks = 0;
         retypes = 0;
+        lexicalSelectedAt = 0;
+        lexicalTries = 0;
         attach = null;
         machineStartedAt = Date.now();
         readySince = 0;

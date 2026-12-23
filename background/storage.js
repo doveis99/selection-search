@@ -56,6 +56,12 @@ function DataStore(kwStore){
         use_whitelist: false, // If enabled, the blacklist will be used as a whitelist
         use_blacklist_for_hotkeys: true, // If enabled the blacklist will also affect the search engine hotkeys
         allow_engines_without_selection: false, // Allow the popup to be activated without text selection
+        // How the popup works in inputs, textareas and editable elements:
+        // 'off', 'ctrl_click' (select, then CTRL+click) or 'button' (like on the page).
+        // Replaces show_in_inputs, auto_popup_in_inputs and dblclick_in_inputs, which are
+        // derived from it in getOptions(). Unset until it was saved once.
+        input_mode: '',
+        toolbar_recent_queries: true, // Remember the queries typed into the toolbar popup
         // Type and send queries passed in the url on Gemini and Claude (sites/ai_chat.js)
         ai_chat_autosend: true,
         ai_chat_gemini_temp_chat: true,
@@ -135,19 +141,40 @@ function DataStore(kwStore){
         if(kwStore[_BUTTON_KEY] != undefined)
             options.button = _that.getButton();
 
-        return {..._defaultOptions, ...options}
+        return _normalizeOptions({..._defaultOptions, ...options});
 
+    }
+
+    // Options that were removed or combined keep working when they are still stored,
+    // e.g. in synced settings or an exported backup.
+    function _normalizeOptions(options){
+
+        if(['off', 'ctrl_click', 'button'].indexOf(options.input_mode) === -1){
+            options.input_mode = !options.show_in_inputs ? 'off'
+                : (options.auto_popup_in_inputs ? 'button' : 'ctrl_click');
+        }
+        options.show_in_inputs = options.input_mode !== 'off';
+        options.auto_popup_in_inputs = options.input_mode === 'button';
+        options.dblclick_in_inputs = options.input_mode === 'button';
+
+        // Removed: the circular menu and the switch that turned the toolbar popup off
+        options.circular_menu = false;
+        options.toolbar_popup = 'enabled';
+
+        return options;
     }
 
     this.getBlacklistDefinitions = function(){
         return _getValue(_BLACKLIST_KEY, []);
     }
 
+    // Syncing is turned on and off as a whole, single engines can still be left out
     this.getSyncOptions = function(){
 
-        var options  = _getValue(_SYNC_KEY, {});
+        var options  = {..._syncOptions, ..._getValue(_SYNC_KEY, {})};
+        var enabled = Boolean(options.sync_engines || options.sync_settings || options.sync_style);
 
-        return {..._syncOptions, ...options};
+        return {sync_engines: enabled, sync_settings: enabled, sync_style: enabled};
     }
 
     this.isSyncEnabled = function(){

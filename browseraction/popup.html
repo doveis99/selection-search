@@ -3,112 +3,243 @@
 <head>
 <meta charset="utf-8" />
 <style>
-.container{
-    width: 300px;
-    padding: 0.3em;
+:root{
+    color-scheme: light dark;
+    --bg: #ffffff;
+    --subtle: #f4f4f1;
+    --hover: #efefeb;
+    --border: #e6e5e0;
+    --text: #1b1c1f;
+    --muted: #6a6b70;
+    --faint: #96979c;
+    --accent: #4a55d4;
+    --accent-soft: #eceefc;
+    --ring: rgba(74, 85, 212, 0.25);
 }
-.search-input {
-    padding: 0.5em;
+@media (prefers-color-scheme: dark){
+    :root{
+        --bg: #1c1d21;
+        --subtle: #24262b;
+        --hover: #2b2e34;
+        --border: #33363d;
+        --text: #e9e9ec;
+        --muted: #a2a4ab;
+        --faint: #74767e;
+        --accent: #8b93f5;
+        --accent-soft: #262a4d;
+        --ring: rgba(139, 147, 245, 0.35);
+    }
+    .back-link img{
+        filter: invert(0.85);
+    }
+}
+html, body{
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    font-size: 13px;
+}
+.container{
+    width: 340px;
+    padding: 12px;
+    box-sizing: border-box;
+}
+.input-wrapper{
+    position: relative;
+}
+.search-input{
+    box-sizing: border-box;
     width: 100%;
+    height: 38px;
+    padding: 0 12px 0 34px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--subtle) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2396979c' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='m20 20-4.2-4.2'/%3E%3C/svg%3E") no-repeat 11px center;
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
     -webkit-appearance: textfield;
 }
-.search-engines{
+.search-input:focus{
+    outline: none;
+    border-color: var(--accent);
+    background-color: var(--bg);
+    box-shadow: 0 0 0 3px var(--ring);
+}
+.search-input::placeholder{
+    color: var(--faint);
+}
+
+.recent{
+    margin-top: 10px;
+}
+.recent.is-hidden{
+    display: none;
+}
+.recent-header{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    color: var(--faint);
+    font-size: 11.5px;
+    font-weight: 600;
+}
+.recent-clear{
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--faint);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+}
+.recent-clear:hover{
+    color: var(--accent);
+}
+.recent-items{
     display: flex;
     flex-wrap: wrap;
+    gap: 6px;
+}
+.recent-chip{
+    max-width: 150px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+.recent-chip:hover, .recent-chip:focus-visible{
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    outline: none;
+}
+
+.search-engines{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
     list-style-type: none;
     padding: 0;
-    margin: 0.8em 0 0 0;
+    margin: 10px 0 0 0;
 }
 .search-engines.with-suggestions{
     margin-top: 0;
 }
-
-.search-engines li{
-    flex: 0 50%;
-    width: 50%;
-}
-.search-engines a{
-    padding: 0.5em;
-    display: flex;
-    text-decoration: none;
-    color: #115f93;
-    border-radius: 2px;
-    align-items: center;
-}
-
-.search-engines a:focus {
-    background: none;
-    outline: 1px solid #789bb9;
-    box-shadow: 0 0 2px #333;
-}
-
-.search-engines a:hover{
-    background: #ddd;
-}
-.search-engines .node.is-hidden {
+.search-engines .node.is-hidden, .search-engines .separator{
     display: none;
 }
-.search-engines img {
-    vertical-align: middle;
-    flex: 0 auto;
+.search-engines a{
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 7px 8px;
+    border-radius: 8px;
+    color: var(--text);
+    text-decoration: none;
+}
+.search-engines a:hover{
+    background: var(--hover);
+}
+.search-engines a:focus{
+    outline: none;
+}
+.search-engines a:focus-visible{
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.search-engines img{
+    flex: none;
     width: 16px;
     height: 16px;
+    border-radius: 3px;
 }
 .search-engines .engine-name{
-    padding-left: 0.5em;
+    flex: 1;
+    min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
-
-.search-engines .separator{
+.number-badge, .hotkey-hint{
+    flex: none;
+    padding: 0 5px;
+    border-radius: 5px;
+    background: var(--subtle);
+    color: var(--faint);
+    font: 600 10.5px/17px ui-monospace, Consolas, monospace;
+}
+.hotkey-hint{
+    border: 1px solid var(--border);
+    background: none;
+}
+.back-link a{
+    color: var(--muted);
+}
+.back-link .number-badge{
     display: none;
 }
-
-.search-engines.icons-only .engine-name{
-    display: none;
+.search-engines.icons-only{
+    grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
 }
-
-.search-engines.icons-only li{
-    flex: 0 10%;
-    width: 12%;
-    text-align: center;
+.search-engines.icons-only .engine-name, .search-engines.icons-only .hotkey-hint{
+    display: none;
 }
 .search-engines.icons-only a{
-    padding: 0.5em;
-    display: inline-block;
+    justify-content: center;
+    padding: 9px 0;
 }
-
-.input-wrapper{
-    position:relative;
+.search-engines.icons-only .number-badge{
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 0 3px;
+    font-size: 9px;
+    line-height: 13px;
 }
 
 .suggestions{
-    /* position: absolute; */
-    padding: 0.4em;
-    margin: 0;
-    background: #ffffff;
+    margin: 6px 0;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
     list-style-type: none;
     box-sizing: border-box;
     width: 100%;
     display: none;
 }
-.suggestions li.active{
-    background: #eee;
-    font-weight: bold;
+.suggestions li.active a{
+    background: var(--accent-soft);
+    font-weight: 600;
 }
 .suggestions a {
-    display: inline-block;
-    padding: 0.4em;
     display: block;
+    padding: 6px 8px;
+    border-radius: 6px;
     text-decoration: none;
-    color: #333;
+    color: var(--text);
+}
+.suggestions a:hover{
+    background: var(--hover);
+}
+.suggestions img{
+    display: none;
 }
 
 .capture-row{
-    margin-top: 0.4em;
-    padding-top: 0.3em;
-    border-top: 1px solid #ddd;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
 }
 .capture-row.is-hidden{
     display: none;
@@ -116,31 +247,39 @@
 .capture-button{
     display: flex;
     align-items: center;
+    gap: 8px;
     width: 100%;
-    padding: 0.5em;
+    padding: 7px 8px;
     border: 0;
-    border-radius: 2px;
+    border-radius: 8px;
     background: none;
-    color: #115f93;
+    color: var(--text);
     font: inherit;
     text-align: left;
     cursor: pointer;
 }
 .capture-button:hover{
-    background: #ddd;
+    background: var(--hover);
 }
 .capture-button:focus{
-    background: none;
-    outline: 1px solid #789bb9;
-    box-shadow: 0 0 2px #333;
+    outline: none;
+}
+.capture-button:focus-visible{
+    box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 .capture-button svg{
     flex: 0 0 auto;
     width: 16px;
     height: 16px;
-    margin-right: 0.5em;
+    color: var(--accent);
 }
 
+.footer-hint{
+    margin: 10px 2px 0;
+    color: var(--faint);
+    font-size: 11px;
+    line-height: 1.5;
+}
 </style>
 </head>
 <body>
@@ -150,6 +289,13 @@
 <input class="search-input" name="q" type="search" data-i18n-placeholder="toolbar_search_placeholder" autocomplete="off" autofocus>
 <ul class="suggestions">
 </ul>
+<div class="recent is-hidden">
+  <div class="recent-header">
+    <span data-i18n="toolbar_recent_heading"></span>
+    <button type="button" class="recent-clear" data-i18n="toolbar_recent_clear"></button>
+  </div>
+  <div class="recent-items"></div>
+</div>
 <template id="suggestion-template">
   <li><a href="#"><img src="#" class="engine-img"></a></li>
 </template>
@@ -162,7 +308,6 @@
         <img src="#" class="engine-img">
         <span class="engine-name"></span>
     </a>
-    </a>
   </li>
 </template>
 
@@ -172,6 +317,8 @@
     <span data-i18n="toolbar_capture"></span>
   </button>
 </div>
+
+<p class="footer-hint" data-i18n="toolbar_keys_hint"></p>
 
 <script src="/common/browsersupport.js"></script>
 <script src="/common/i18n.js"></script>
