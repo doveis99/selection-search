@@ -15,7 +15,7 @@ const ID_B = '22222222-2222-4222-8222-222222222222';
 class FakeCanvas {
     constructor(width, height) {this.width = width; this.height = height; this.draws = []; FakeCanvas.created.push(this);}
     getContext() {return {drawImage: (...args) => this.draws.push(args), fillRect() {}};}
-    async convertToBlob({type}) {return new Blob(['canvas'], {type});}
+    async convertToBlob({type}) {return new Blob(['canvas'.padEnd(FakeCanvas.sizeOf(this, type))], {type});}
 }
 
 function harness({options = {}, sessionFails = false} = {}) {
@@ -25,9 +25,12 @@ function harness({options = {}, sessionFails = false} = {}) {
         // Answers of fetch() for urls that are not data urls
         remote: {}, captureFails: false, clipboardFails: false,
         // The "page" functions of the overlay, the debugger and the canvases that were made
-        page: null, pageCalls: [], shots: 0, debuggerGranted: false, debuggerFails: false, debuggerCalls: [], canvases: [],
+        page: null, pageCalls: [], shots: 0, debuggerFails: false, debuggerCalls: [], canvases: [],
+        // The size of every decoded image
+        bitmap: {width: 200, height: 100},
     };
     FakeCanvas.created = state.canvases;
+    FakeCanvas.sizeOf = () => 6;
     const sessionStorage = {
         async get(keys) {
             const result = {};
@@ -56,7 +59,7 @@ function harness({options = {}, sessionFails = false} = {}) {
         },
         async createImageBitmap(blob) {
             if (blob.type === 'image/svg+xml') throw new Error('The source image could not be decoded.');
-            return {width: 200, height: 100, close() {}};
+            return {...state.bitmap, close() {}};
         },
         Date: class extends Date {static now() {return state.now;}},
         crypto: {randomUUID: () => ID_A},
@@ -71,7 +74,6 @@ function harness({options = {}, sessionFails = false} = {}) {
                 async remove(key) {local.delete(key);},
             }},
             notifications: {create: details => state.notifications.push(details)},
-            permissions: {async contains() {return state.debuggerGranted;}},
             debugger: {
                 async attach(target) {
                     state.debuggerCalls.push(['attach', target.tabId]);
@@ -122,7 +124,7 @@ function harness({options = {}, sessionFails = false} = {}) {
         saveCaptureTask, getCaptureTask, deleteCaptureTask, purgeCaptureTasks, getCaptureTaskForSender,
         finishCaptureTask, openCaptureTarget, getLensTask, CAPTURE_TASK_TTL,
         isImageSourceUrl, loadSourceImage, startImageCapture, processCaptureSubmit, processCaptureCopy,
-        processCaptureOpenTarget, sanitizeElementArea, prepareCaptureImage
+        processCaptureOpenTarget, sanitizeElementArea, prepareCaptureImage, getImagePieces, CAPTURE_MAX_SPLIT_BYTES
     })`, context);
     return {...api, state, session, local};
 }
@@ -628,26 +630,42 @@ test('the pieces stop where the page does not scroll any further', async () => {
     assert.deepEqual(h.state.pageCalls[h.state.pageCalls.length - 1], ['end']);
 });
 
-test('with the debugger permission the element is captured at once without scrolling', async () => {
-    const h = harness();
+test('with the debugger turned on the element is captured in tiles of the viewport without scrolling', async () => {
+    const h = harness({options: {capture_debugger: true}});
     h.state.page = scrollingPage(1000);
-    h.state.debuggerGranted = true;
-    await h.prepareCaptureImage(elementRequest({page: {...PAGE, devicePixelRatio: 2}, element: {x: 0, y: 50, width: 200, height: 20000}}), sender);
+    // Tiles of 100 x 60 css pixels
+    h.state.bitmap = {width: 200, height: 120};
+    const page = {...PAGE, clientWidth: 100, clientHeight: 60, devicePixelRatio: 2};
+    await h.prepareCaptureImage(elementRequest({page, element: {x: 10.3, y: 50, width: 150, height: 130}}), sender);
 
     assert.deepEqual(h.state.pageCalls, [['begin'], ['end']]);
     assert.equal(h.state.shots, 0);
-    assert.deepEqual(JSON.parse(JSON.stringify(h.state.debuggerCalls)), [
-        ['attach', 3],
-        // Not larger than the canvas of the image allows
-        ['Page.captureScreenshot', {format: 'png', captureBeyondViewport: true, clip: {x: 0, y: 50, width: 200, height: 8192, scale: 1}}],
-        ['detach', 3],
+    const calls = JSON.parse(JSON.stringify(h.state.debuggerCalls));
+    assert.deepEqual([calls[0], calls.at(-1)], [['attach', 3], ['detach', 3]]);
+    assert.ok(calls.slice(1, -1).every(([method, params]) => method === 'Page.captureScreenshot' && params.captureBeyondViewport));
+    assert.deepEqual(calls.slice(1, -1).map(([, {clip}]) => [clip.x, clip.y, clip.width, clip.height]), [
+        [10.5, 50, 100, 60], [110.5, 50, 50, 60],
+        [10.5, 110, 100, 60], [110.5, 110, 50, 60],
+        [10.5, 170, 100, 10], [110.5, 170, 50, 10],
     ]);
+    const canvas = h.state.canvases.at(-1);
+    assert.deepEqual([canvas.width, canvas.height], [300, 260]);
+    assert.deepEqual(canvas.draws.map(([, x, y]) => [x, y]), [[0, 0], [200, 0], [0, 120], [200, 120], [0, 240], [200, 240]]);
+});
+
+test('the image of the debugger is not larger than a canvas allows', async () => {
+    const h = harness({options: {capture_debugger: true}});
+    h.state.page = scrollingPage(1000);
+    h.state.bitmap = {width: 400, height: 2000};
+    await h.prepareCaptureImage(elementRequest({page: {...PAGE, clientHeight: 1000, devicePixelRatio: 2}, element: {x: 0, y: 0, width: 200, height: 20000}}), sender);
+    const last = h.state.debuggerCalls.at(-2)[1].clip;
+    assert.equal(last.y + last.height, 8192);
+    assert.equal(h.state.canvases.at(-1).height, 16384);
 });
 
 test('the page is scrolled when the debugger can not be attached', async () => {
-    const h = harness();
+    const h = harness({options: {capture_debugger: true}});
     h.state.page = scrollingPage(1000);
-    h.state.debuggerGranted = true;
     h.state.debuggerFails = true;
     await h.prepareCaptureImage(elementRequest(), sender);
 
@@ -682,4 +700,102 @@ test('the original image of a large element is preferred to any screenshot', asy
     await failing.prepareCaptureImage(elementRequest({imageUrl: 'https://cdn.example/missing.png'}), sender);
     assert.equal(failing.state.fetched.filter(entry => entry.url === 'https://cdn.example/missing.png').length, 1);
     assert.equal(failing.state.shots, 3);
+});
+
+test('only images that are long and too high for one image are split', () => {
+    const h = harness();
+    assert.equal(h.getImagePieces(1920, 1080), null);
+    // A phone screenshot and a portrait photo
+    assert.equal(h.getImagePieces(1080, 2400), null);
+    assert.equal(h.getImagePieces(3000, 4500), null);
+    assert.equal(h.getImagePieces(1000, 2576), null);
+    assert.equal(h.getImagePieces(1000, 2577).length, 2);
+    assert.equal(h.getImagePieces(1500, 3000), null);
+    assert.equal(h.getImagePieces(1500, 3001).length, 2);
+});
+
+test('the pieces cover the whole image, overlap and are not scaled down by the chats', () => {
+    const h = harness();
+    for (const [width, height] of [[300, 9000], [690, 16384], [1080, 7777], [1800, 9001], [1920, 16384], [2576, 6000]]) {
+        const pieces = h.getImagePieces(width, height);
+        const name = `${width} x ${height}`;
+        assert.ok(pieces.length >= 2 && pieces.length <= 10, name);
+        assert.equal(pieces[0].top, 0, name);
+        assert.equal(pieces.at(-1).top + pieces.at(-1).height, height, name);
+        pieces.forEach((piece, i) => {
+            assert.ok(piece.height <= 2576, name);
+            assert.ok(Math.ceil(width / 28) * Math.ceil(piece.height / 28) <= 4784, name);
+            // One pixel may be lost by rounding
+            if (i) assert.ok(pieces[i - 1].top + pieces[i - 1].height - piece.top >= 119, name);
+        });
+    }
+});
+
+test('an extremely long image gets higher pieces instead of more than ten', () => {
+    const h = harness();
+    const pieces = h.getImagePieces(800, 60000);
+    assert.equal(pieces.length, 10);
+    assert.ok(pieces[0].height > 2576);
+    assert.equal(pieces[9].top + pieces[9].height, 60000);
+});
+
+test('a long image is stored in numbered pieces for gemini and claude', async () => {
+    for (const target of ['gemini', 'claude']) {
+        const h = harness();
+        h.state.bitmap = {width: 1000, height: 6000};
+        h.state.remote['https://cdn.example/a.jpg'] = {body: 'original', type: 'image/jpeg'};
+        await h.processCaptureSubmit(submitRequest({target, imageUrl: 'https://cdn.example/a.jpg', question: ' q '}), sender);
+
+        const stored = h.session.get('capture_task_' + ID_A);
+        assert.equal(stored.question, 'q');
+        assert.equal(stored.imageDataUrl, undefined);
+        assert.deepEqual(stored.pieces.map(piece => piece.filename),
+            ['selection-search-capture-01.png', 'selection-search-capture-02.png', 'selection-search-capture-03.png']);
+        const expected = h.getImagePieces(1000, 6000);
+        assert.deepEqual(stored.pieces.map(piece => piece.top), Array.from(expected, piece => piece.top));
+        // Each piece is drawn from its place in the image
+        const canvases = h.state.canvases.slice(-3);
+        assert.deepEqual(canvases.map(canvas => canvas.draws[0].slice(1)),
+            Array.from(expected, piece => [0, piece.top, 1000, piece.height, 0, 0, 1000, piece.height]));
+    }
+});
+
+test('google lens gets a long image as a whole', async () => {
+    const h = harness();
+    h.state.bitmap = {width: 1000, height: 6000};
+    h.state.remote['https://cdn.example/a.jpg'] = {body: 'original', type: 'image/jpeg'};
+    await h.processCaptureSubmit(submitRequest({target: 'lens', imageUrl: 'https://cdn.example/a.jpg'}), sender);
+    const {task: stored, content} = storedImage(h);
+    assert.equal(content, 'original');
+    assert.equal(stored.pieces, undefined);
+});
+
+test('pieces that are too big together are compressed, then made smaller', async () => {
+    const h = harness();
+    h.state.bitmap = {width: 1000, height: 6000};
+    h.state.remote['https://cdn.example/a.png'] = {body: 'original', type: 'image/png'};
+    const request = submitRequest({imageUrl: 'https://cdn.example/a.png'});
+    const stored = () => h.session.get('capture_task_' + ID_A).pieces;
+    const third = Math.floor(h.CAPTURE_MAX_SPLIT_BYTES / 3);
+
+    FakeCanvas.sizeOf = (canvas, type) => type === 'image/png' ? third + 2 : third;
+    await h.processCaptureSubmit(request, sender);
+    assert.deepEqual(stored().map(piece => piece.filename.slice(-7)), ['01.webp', '02.webp', '03.webp']);
+    assert.equal(stored()[0].mimeType, 'image/webp');
+    assert.equal(h.state.canvases.at(-1).width, 1000);
+
+    // The png is kept when compressing makes the piece bigger, like plain text
+    FakeCanvas.sizeOf = (canvas, type) => (canvas.width >= 1000 ? third + 2 : third - 1) + (type === 'image/png' ? 0 : 1);
+    await h.processCaptureSubmit(request, sender);
+    assert.equal(h.state.canvases.at(-1).width, 900);
+    assert.equal(stored()[0].mimeType, 'image/png');
+    // The places of the pieces are scaled with them
+    const last = h.getImagePieces(1000, 6000).at(-1);
+    assert.equal(stored().at(-1).top, Math.round(last.top * 0.9));
+});
+
+test('the debugger is a required permission, Chrome does not grant it as an optional one', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8'));
+    assert.ok(manifest.permissions.includes('debugger'));
+    assert.ok(!(manifest.optional_permissions || []).includes('debugger'));
 });

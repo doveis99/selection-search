@@ -11,7 +11,8 @@
 // It also takes the images of "search by capturing an area" (background/capture.js).
 // The url of such a chat has a ss_task parameter, and the image and the question
 // are requested from the background script with that id. The image is attached to
-// the prompt box first, then the question is typed and, if there is one, sent.
+// the prompt box first, then the question is typed and, if there is one, sent. A long
+// image comes in several pieces, which are attached together from top to bottom.
 //
 // Based on the "Gemini 질의 자동 입력" userscript.
 
@@ -53,6 +54,8 @@
     const SEND_MAX_CLICKS = 3;
     // An upload indicator that does not go away must not hold the message back for ever
     const SEND_UPLOAD_WAIT_MAX = 15000;
+    // Each further piece of a long image gets more time to be uploaded
+    const SEND_EXTRA_WAIT_PER_PIECE = 3000;
     // The page can rebuild its editor when the image has been processed, and the text is gone
     // with it. It is typed again a few times.
     const SEND_MAX_RETYPES = 3;
@@ -103,7 +106,7 @@
     let sendRequested = false;
     let lastSent = null;
     let queryEnabled = false;   // the "type and send queries automatically" option
-    let targetTask = null;      // the image of an area capture: {id, file}
+    let targetTask = null;      // the image of an area capture: {id, files, tops}
     let taskStarting = false;
     let attach = null;          // progress of attaching the image
     let textTypedAt = 0;        // when the question was put into the editor
@@ -526,16 +529,18 @@
     }
 
     // The clipboard is the way out when the image can't be attached, both chats
-    // accept a pasted image.
-    async function copyImageToClipboard(file) {
+    // accept a pasted image. It takes a single image, so the pieces of a long image are
+    // joined again.
+    async function copyImageToClipboard({files, tops}) {
         try {
-            let blob = file;
-            if (file.type !== 'image/png') {
-                const bitmap = await createImageBitmap(file);
+            let blob = files[0];
+            if (files.length > 1 || blob.type !== 'image/png') {
+                const bitmaps = await Promise.all(files.map(file => createImageBitmap(file)));
                 const canvas = document.createElement('canvas');
-                canvas.width = bitmap.width;
-                canvas.height = bitmap.height;
-                canvas.getContext('2d').drawImage(bitmap, 0, 0);
+                canvas.width = bitmaps[0].width;
+                canvas.height = tops[tops.length - 1] + bitmaps[bitmaps.length - 1].height;
+                const context = canvas.getContext('2d');
+                bitmaps.forEach((bitmap, i) => context.drawImage(bitmap, 0, tops[i]));
                 blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
             }
             await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
@@ -548,11 +553,15 @@
 
     // ---------------------------------------------------------------- Attaching the image
 
-    // Claude lists only the extensions of the images in accept, the other pages use image/*
-    function findFileInput() {
+    // Claude lists only the extensions of the images in accept, the other pages use image/*.
+    // The image/* input of Gemini takes a single file, the pieces of a long image need its
+    // other input, which takes several files of any type.
+    function findFileInput(count) {
         const accepted = input => (input.getAttribute('accept') || '').toLowerCase();
-        const inputs = Array.from(document.querySelectorAll('input[type="file"]'))
+        const usable = Array.from(document.querySelectorAll('input[type="file"]'))
             .filter(input => !input.disabled && !input.hasAttribute('webkitdirectory'));
+        const multiple = count > 1 ? usable.filter(input => input.multiple) : [];
+        const inputs = multiple.length ? multiple : usable;
         return inputs.find(input => /image\/\*/.test(accepted(input)))
             || inputs.find(input => /image\/|\.(png|jpe?g|webp|gif)\b/.test(accepted(input)))
             || inputs.find(input => !accepted(input) || accepted(input) === '*/*')
@@ -562,6 +571,15 @@
     function isSendEnabled() {
         const button = getSendButton();
         return !!button && !isDisabledElement(button);
+    }
+
+    // The number of previews of attached images. The parts of a preview can match as well,
+    // only the outermost elements are counted.
+    function countAttachments() {
+        const chips = Array.from(document.querySelectorAll(site.attachmentSelector));
+        return Math.max(
+            chips.filter(chip => !chips.some(other => other !== chip && other.contains(chip))).length,
+            document.querySelectorAll('img[src^="blob:"]').length);
     }
 
     // What shows that an image is attached: preview images, the attachment element
@@ -581,10 +599,14 @@
             || (current.sendable && !baseline.sendable);
     }
 
-    function setInputFiles(input, file) {
+    function createTransfer(files) {
         const transfer = new DataTransfer();
-        transfer.items.add(file);
-        input.files = transfer.files;
+        files.forEach(file => transfer.items.add(file));
+        return transfer;
+    }
+
+    function setInputFiles(input, files) {
+        input.files = createTransfer(files).files;
         input.dispatchEvent(new Event('input', {bubbles: true}));
         input.dispatchEvent(new Event('change', {bubbles: true}));
     }
@@ -593,10 +615,10 @@
     // 'done' when it handed the image over, 'wait' when it needs more time and
     // 'skip' when it does not apply to the page.
     const ATTACH_WAYS = [
-        function fileInput(file) {
-            const input = findFileInput();
+        function fileInput(files) {
+            const input = findFileInput(files.length);
             if (input) {
-                setInputFiles(input, file);
+                setInputFiles(input, files);
                 return 'done';
             }
             // Give the menu time to open and create the input after a click
@@ -618,20 +640,17 @@
             logAttach(() => `attach button clicked (${attach.clicks}), aria-expanded=${trigger.getAttribute('aria-expanded')}`);
             return 'wait';
         },
-        function paste(file) {
+        function paste(files) {
             const editor = getPromptEditor();
             if (!editor) return 'skip';
-            const transfer = new DataTransfer();
-            transfer.items.add(file);
             editor.focus();
-            editor.dispatchEvent(new ClipboardEvent('paste', {clipboardData: transfer, bubbles: true, cancelable: true}));
+            editor.dispatchEvent(new ClipboardEvent('paste', {clipboardData: createTransfer(files), bubbles: true, cancelable: true}));
             return 'done';
         },
-        function drop(file) {
+        function drop(files) {
             const editor = getPromptEditor();
             if (!editor) return 'skip';
-            const transfer = new DataTransfer();
-            transfer.items.add(file);
+            const transfer = createTransfer(files);
             const zone = editor.closest('form, fieldset') || editor;
             ['dragenter', 'dragover', 'drop'].forEach(type => {
                 zone.dispatchEvent(new DragEvent(type, {dataTransfer: transfer, bubbles: true, cancelable: true}));
@@ -806,7 +825,7 @@
         }
 
         if (attach.phase === 'run') {
-            const result = way(targetTask.file);
+            const result = way(targetTask.files);
             logAttach(() => `way ${attach.index} (${way.name}): ${result}`);
             if (result === 'done') {
                 attach.phase = 'verify';
@@ -860,7 +879,7 @@
         // Already queued DOM events must not start the attaching again while the clipboard is written
         currentState = STATE.FAILED;
 
-        copyImageToClipboard(targetTask.file).then(copied => {
+        copyImageToClipboard(targetTask).then(copied => {
             fail(i18n('ai_chat_attach_failed', [site.name]) + (copied ? ' ' + i18n('capture_copied_hint') : ''));
         });
     }
@@ -981,6 +1000,11 @@
         }
     }
 
+    // How long the pieces of a long image take longer than a single image
+    function getExtraWait() {
+        return targetTask ? (targetTask.files.length - 1) * SEND_EXTRA_WAIT_PER_PIECE : 0;
+    }
+
     // The message with an image may only be sent when the page has taken over the text and
     // shows the image, which is not uploading anymore. Queries from the url have no image, they
     // only wait for the page to take over the text.
@@ -990,8 +1014,11 @@
         if (Date.now() - textTypedAt < SEND_SETTLE_DELAY) return false;
         if (site.blankEditorSelector && (editor.matches(site.blankEditorSelector) || editor.querySelector(site.blankEditorSelector))) return false;
         if (site.attachmentRequiredToSend && !document.querySelector(site.attachmentSelector)) return false;
-        if (site.uploadingSelector && document.querySelector(site.uploadingSelector)
-                && Date.now() - textTypedAt < SEND_UPLOAD_WAIT_MAX) return false;
+        if (Date.now() - textTypedAt < SEND_UPLOAD_WAIT_MAX + getExtraWait()) {
+            if (site.uploadingSelector && document.querySelector(site.uploadingSelector)) return false;
+            // The previews of the pieces can show up one after the other
+            if (targetTask.files.length > 1 && countAttachments() < targetTask.files.length) return false;
+        }
         return true;
     }
 
@@ -1036,7 +1063,7 @@
                 getClickableElement(sendButton).click();
             }
         }
-        if (Date.now() - stateStartedAt >= 30000) {
+        if (Date.now() - stateStartedAt >= 30000 + getExtraWait()) {
             fail(i18n(sendRequested ? 'ai_chat_send_unconfirmed' : 'ai_chat_no_send_button'));
             return;
         }
@@ -1116,20 +1143,22 @@
         requestTask(taskId).then(task => {
             taskStarting = false;
 
-            let file = null;
+            // A long image comes in pieces, any other task is the image itself
+            const images = task ? task.pieces || [task] : [];
+            let files = [];
             try {
-                file = task ? dataUrlToFile(task.imageDataUrl, task.filename, task.mimeType) : null;
+                files = images.map(image => dataUrlToFile(image.imageDataUrl, image.filename, image.mimeType));
             } catch (error) {
                 logDebug('The image could not be read', error);
             }
 
-            if (!file) {
+            if (!files.length) {
                 sessionStorage.removeItem(PENDING_TASK_KEY);
                 showToast(i18n('ai_chat_task_expired'), 'error');
                 return;
             }
 
-            targetTask = {id: taskId, file: file};
+            targetTask = {id: taskId, files: files, tops: images.map(image => image.top || 0)};
             targetQuery = task.question || '';
             startMachine(isPrivateRequired() ? STATE.PREPARE_PRIVATE_CHAT : STATE.ATTACH_IMAGE);
         });

@@ -373,6 +373,7 @@ function initOptionsPage(){
 		$("#opt-capture-image-context-menu").attr('checked', response.options.capture_image_context_menu);
 		$("#opt-capture-toolbar-button").attr('checked', response.options.capture_toolbar_button);
 		$("#opt-capture-question").val(response.options.capture_question);
+		$("#opt-capture-debugger").attr('checked', response.options.capture_debugger);
 
 		$("#toolbarStyle").val(response.toolbar_style);
 
@@ -619,6 +620,7 @@ function initOptionsPage(){
 			capture_image_context_menu: $('#opt-capture-image-context-menu').is(':checked'),
 			capture_toolbar_button: $('#opt-capture-toolbar-button').is(':checked'),
 			capture_question: $('#opt-capture-question').val().trim(),
+			capture_debugger: $('#opt-capture-debugger').is(':checked'),
 		});
 
 
@@ -1198,46 +1200,11 @@ function initTabs(){
 }
 
 
-// Large elements are captured with the debugger when its optional permission is
-// granted. The switch shows the permission itself, it is not a stored setting.
-function initCaptureDebuggerOption(){
-
-	var input = $('#opt-capture-debugger');
-	var permission = {permissions: ['debugger']};
-
-	if(!chrome.permissions){
-		input.closest('.setting').hide();
-		return;
-	}
-
-	function refresh(){
-		chrome.permissions.contains(permission, function(granted){
-			void chrome.runtime.lastError;
-			input.prop('checked', Boolean(granted));
-		});
-	}
-
-	input.on('change', function(){
-		// Must be requested while handling the click
-		var change = input.is(':checked') ? chrome.permissions.request : chrome.permissions.remove;
-		change.call(chrome.permissions, permission, function(){
-			void chrome.runtime.lastError;
-			refresh();
-		});
-	});
-
-	chrome.permissions.onAdded.addListener(refresh);
-	chrome.permissions.onRemoved.addListener(refresh);
-	refresh();
-}
-
-
 $(document).ready(function(){
 	applyI18n(document);
 	document.title = i18n('options_title');
 	$('#ext-version').text('v' + chrome.runtime.getManifest().version);
 	initTabs();
-	initCaptureDebuggerOption();
 
 	storageLocalSyncInit(Storage).then(values => {
 		initOptionsPage();
