@@ -10,6 +10,16 @@ and
 
 ## Changelog
 
+*0.10.2*
+- Long images are split into up to 10 pieces for Gemini and Claude, which scale a single long image down
+  until its text can't be read. The pieces are attached from top to bottom and overlap a little. Google
+  Lens still gets the whole image.
+- Fixed: "Capture elements larger than the screen at once" could not be turned on. Chrome does not allow
+  `debugger` as an optional permission, so it is a required permission now and the switch is a normal
+  setting, which is off by default.
+- Fixed: with that setting long elements were captured as the visible part of the page over and over. They
+  are captured in parts as big as the screen now, still without scrolling.
+
 *0.10.1*
 - Fixed: after resetting everything, the old settings came back from the synced data. A reset now
   turns syncing off in this browser, and also clears the block list.

@@ -69,6 +69,8 @@ function DataStore(kwStore){
         capture_image_context_menu: true, // "Search this image" when right clicking an image
         capture_toolbar_button: true,
         capture_question: '', // Default question for the AI chats, empty only attaches the image
+        // Capture elements larger than the screen at once with the debugger instead of scrolling
+        capture_debugger: false,
     };
 
     var _blacklist = [];

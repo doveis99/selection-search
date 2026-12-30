@@ -15,7 +15,8 @@
 // original is used instead of the screenshot when it can be loaded:
 //   lens   - capture/lens_upload.js puts the image into the upload box of Google Lens
 //   gemini - sites/ai_chat.js attaches the image to the prompt box and sends the
-//   claude   question if there is one
+//   claude   question if there is one. A long image is split into several pieces for
+//            them, see getImagePieces()
 // The image is kept in chrome.storage.session under a random task id until the
 // target page has taken it.
 //
@@ -23,8 +24,8 @@
 // image is then copied to the clipboard and nothing is searched.
 //
 // A clicked element that is not completely on the screen is captured as a whole:
-// at once with the debugger when the optional "debugger" permission was granted
-// in the options, otherwise by scrolling the page and joining the pieces.
+// without scrolling with the debugger when that is turned on in the options, otherwise by
+// scrolling the page and joining the pieces.
 
 const CAPTURE_TASK_PREFIX = 'capture_task_';
 const CAPTURE_INDEX_KEY = 'capture_task_index';
@@ -45,6 +46,18 @@ const CAPTURE_VISIBLE_TAB_INTERVAL = 550;
 // Limits of a whole element: the side of the image in device pixels, the pieces
 const CAPTURE_MAX_ELEMENT_SIZE = 16384;
 const CAPTURE_MAX_PIECES = 30;
+// The AI chats scale a long image down until its text can't be read, so they get it in
+// pieces. Claude shows an image to its model unscaled up to 2576 pixels per side and 4784
+// patches of 28 x 28 pixels, and Gemini takes 10 files per message.
+const CAPTURE_LONG_IMAGE_RATIO = 2;
+const CAPTURE_SPLIT_MAX_SIDE = 2576;
+const CAPTURE_SPLIT_PATCH_SIZE = 28;
+const CAPTURE_SPLIT_MAX_PATCHES = 4784;
+const CAPTURE_SPLIT_MAX_COUNT = 10;
+// Repeated at the start of the next piece, so a line of text that is cut is complete in one of them
+const CAPTURE_SPLIT_OVERLAP = 120;
+// All pieces together, they are stored in one task
+const CAPTURE_MAX_SPLIT_BYTES = 7 * 1024 * 1024;
 
 const CAPTURE_TARGETS = {
     lens: {label: 'Google Lens', url: 'https://lens.google.com/'},
@@ -325,6 +338,93 @@ async function encodeCapturedImage(blob){
     };
 }
 
+// Returns the pieces a long image is split into for the AI chats, from top to bottom,
+// or null if it is not long. All pieces have the same height.
+function getImagePieces(width, height){
+
+    if(height <= CAPTURE_SPLIT_MAX_SIDE || height <= width * CAPTURE_LONG_IMAGE_RATIO)
+        return null;
+
+    // The highest piece of this width that is not scaled down. A very wide image is scaled
+    // down anyway, its pieces don't have to be flat.
+    var rows = Math.floor(CAPTURE_SPLIT_MAX_PATCHES / Math.ceil(width / CAPTURE_SPLIT_PATCH_SIZE));
+    var maxHeight = Math.max(
+        Math.min(CAPTURE_SPLIT_MAX_SIDE, rows * CAPTURE_SPLIT_PATCH_SIZE),
+        Math.ceil(width / 2));
+
+    var overlap = CAPTURE_SPLIT_OVERLAP;
+    var count = Math.min(CAPTURE_SPLIT_MAX_COUNT, Math.ceil((height - overlap) / (maxHeight - overlap)));
+    var pieceHeight = Math.ceil((height + (count - 1) * overlap) / count);
+
+    var pieces = [];
+    for(var i = 0; i < count; i++){
+        pieces.push({top: Math.round(i * (height - pieceHeight) / (count - 1)), height: pieceHeight});
+    }
+    return pieces;
+}
+
+async function encodeImagePiece(bitmap, piece, scale, webpQuality){
+
+    var canvas = new OffscreenCanvas(
+        Math.max(1, Math.round(bitmap.width * scale)),
+        Math.max(1, Math.round(piece.height * scale)));
+    canvas.getContext('2d').drawImage(bitmap, 0, piece.top, bitmap.width, piece.height, 0, 0, canvas.width, canvas.height);
+
+    var png = await canvas.convertToBlob({type: 'image/png'});
+    if(!webpQuality)
+        return png;
+
+    // Png is often the smaller one for plain text
+    var webp = await canvas.convertToBlob({type: 'image/webp', quality: webpQuality});
+    return webp.size < png.size ? webp : png;
+}
+
+// Splits a long image into pieces for the AI chats, or returns null if it is not long.
+// The pieces are png unless they are too big to be stored. They are compressed first and
+// only then scaled down, and as webp, because jpeg makes text bigger than png does.
+async function splitCapturedImage(blob){
+
+    var bitmap = await createImageBitmap(blob);
+
+    try{
+        var pieces = getImagePieces(bitmap.width, bitmap.height);
+        if(!pieces)
+            return null;
+
+        var attempts = [{scale: 1}, {scale: 1, quality: 0.92}, {scale: 1, quality: 0.8}];
+        for(var scale = 0.9; scale > 0.3; scale *= 0.9){
+            attempts.push({scale: scale, quality: 0.8});
+        }
+
+        var blobs, used;
+        for(var i = 0; i < attempts.length; i++){
+
+            used = attempts[i];
+            blobs = [];
+            for(var j = 0; j < pieces.length; j++){
+                blobs.push(await encodeImagePiece(bitmap, pieces[j], used.scale, used.quality));
+            }
+
+            if(blobs.reduce(function(sum, piece){ return sum + piece.size; }, 0) <= CAPTURE_MAX_SPLIT_BYTES)
+                break;
+        }
+
+        return await Promise.all(blobs.map(async function(piece, index){
+            return {
+                imageDataUrl: await blobToDataUrl(piece),
+                mimeType: piece.type,
+                // Numbered, so the order of the pieces can be seen in the chat
+                filename: 'selection-search-capture-' + String(index + 1).padStart(2, '0') + (piece.type === 'image/png' ? '.png' : '.webp'),
+                size: piece.size,
+                // Where the piece starts in the whole image, in its own pixels
+                top: Math.round(pieces[index].top * used.scale)
+            };
+        }));
+    }finally{
+        bitmap.close();
+    }
+}
+
 
 // ---------------------------------------------------------------- Whole element
 
@@ -386,38 +486,72 @@ async function runInCapturePage(sender, name, args){
     return results && results[0] ? results[0].result : null;
 }
 
-async function hasDebuggerPermission(){
-    try{
-        return !!chrome.debugger && await chrome.permissions.contains({permissions: ['debugger']});
-    }catch(err){
-        return false;
-    }
-}
-
-// The debugger renders the page beyond the viewport, so the element is captured
-// at once and nothing is scrolled. Chrome shows that the extension is debugging
-// the tab until it is detached.
+// The debugger renders the page beyond the viewport, so nothing is scrolled. Chrome
+// shows that the extension is debugging the tab until it is detached.
+// The element is captured in tiles as big as the viewport: a larger screenshot shows the
+// visible part of the page over and over when the browser did not resize its surface in
+// time (seen in Brave, mostly in the first screenshot after a while).
 async function captureElementWithDebugger(tab, area){
 
     var target = {tabId: tab.id};
-    var maxSize = CAPTURE_MAX_ELEMENT_SIZE / area.page.devicePixelRatio;
+    var ratio = area.page.devicePixelRatio;
+    var maxSize = CAPTURE_MAX_ELEMENT_SIZE / ratio;
+    var width = Math.min(area.width, maxSize);
+    var height = Math.min(area.height, maxSize);
+
+    // Whole device pixels, so there are no seams between the tiles
+    var left = Math.round(area.x * ratio) / ratio;
+    var top = Math.round(area.y * ratio) / ratio;
+    var tileWidth = Math.floor(area.page.clientWidth * ratio) / ratio;
+    var tileHeight = Math.floor(area.page.clientHeight * ratio) / ratio;
+
+    var canvas = null;
+    var ctx = null;
+    var scale = 1;
 
     await chrome.debugger.attach(target, '1.3');
     try{
-        var result = await chrome.debugger.sendCommand(target, 'Page.captureScreenshot', {
-            format: 'png',
-            captureBeyondViewport: true,
-            // In css pixels of the document, the image has the pixels of the device
-            clip: {x: area.x, y: area.y, width: Math.min(area.width, maxSize), height: Math.min(area.height, maxSize), scale: 1}
-        });
-        if(!result || !result.data)
-            return null;
-        return await (await fetch('data:image/png;base64,' + result.data)).blob();
+        for(var y = 0; y < height; y += tileHeight){
+            for(var x = 0; x < width; x += tileWidth){
+
+                // In css pixels of the document, the image has the pixels of the device
+                var clip = {
+                    x: left + x,
+                    y: top + y,
+                    width: Math.min(tileWidth, width - x),
+                    height: Math.min(tileHeight, height - y),
+                    scale: 1
+                };
+                var result = await chrome.debugger.sendCommand(target, 'Page.captureScreenshot', {
+                    format: 'png',
+                    captureBeyondViewport: true,
+                    clip: clip
+                });
+                if(!result || !result.data)
+                    return null;
+
+                var bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + result.data)).blob());
+                try{
+                    if(!canvas){
+                        scale = bitmap.width / clip.width;
+                        canvas = new OffscreenCanvas(
+                            Math.max(1, Math.min(CAPTURE_MAX_ELEMENT_SIZE, Math.round(width * scale))),
+                            Math.max(1, Math.min(CAPTURE_MAX_ELEMENT_SIZE, Math.round(height * scale))));
+                        ctx = canvas.getContext('2d');
+                    }
+                    ctx.drawImage(bitmap, Math.round(x * scale), Math.round(y * scale));
+                }finally{
+                    bitmap.close();
+                }
+            }
+        }
     }finally{
         try{
             await chrome.debugger.detach(target);
         }catch(err){}
     }
+
+    return canvas ? await canvas.convertToBlob({type: 'image/png'}) : null;
 }
 
 // Scrolls the page so that the next part of the element is at the top of the
@@ -497,7 +631,7 @@ async function captureWholeElement(area, request, sender){
         return null;
 
     try{
-        if(await hasDebuggerPermission()){
+        if(Storage.getOptions().capture_debugger){
             try{
                 var blob = await captureElementWithDebugger(sender.tab, area);
                 if(blob)
@@ -907,20 +1041,21 @@ async function processCaptureSubmit(request, sender){
     if(!tab || !CAPTURE_TARGETS.hasOwnProperty(request.target))
         throw captureError('capture_error_failed');
 
-    var image = await encodeCapturedImage(await prepareCaptureImage(request, sender));
+    var blob = await prepareCaptureImage(request, sender);
+
+    // Google Lens takes a single image
+    var pieces = request.target === 'lens' ? null : await splitCapturedImage(blob);
+    var image = pieces ? {pieces: pieces} : await encodeCapturedImage(blob);
 
     var question = typeof request.question === 'string' ? request.question.trim().slice(0, 4000) : '';
 
-    var task = {
+    // Has either the fields of the image or the pieces of a long image, which have the same fields
+    var task = Object.assign({
         id: newCaptureTaskId(),
         target: request.target,
         question: question,
-        created: Date.now(),
-        imageDataUrl: image.imageDataUrl,
-        mimeType: image.mimeType,
-        filename: image.filename,
-        size: image.size
-    };
+        created: Date.now()
+    }, image);
 
     await saveCaptureTask(task);
 

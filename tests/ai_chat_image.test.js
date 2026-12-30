@@ -31,6 +31,8 @@ function harness({
     ignoreSends = 0,    // clicks on the send button the page ignores
     modelDelay = 0,     // ms until the page has taken over typed text (the editor stays "blank" until then)
     chipDelay = 0,      // ms until the preview of an attached image is rendered
+    pieceDelay = 0,     // ms between the previews of several images
+    otherInputs = [],   // more file inputs of the page: {multiple, accept, files}
     works = {input: true, paste: false, drop: false},
     clipboard = true,
     storage: initialStorage = {},
@@ -43,10 +45,11 @@ function harness({
         inputPresent: hasInput, menuOpen: false, triggerClicks: 0, changes: 0, pasted: 0, dropped: 0,
         chips: 0, uploading: false, focused: false, toasts: [], finished: [], clipboardItems: null, filesSeen: null,
         triggerDisabled, ignoredClicks: ignoreClicks, documentEvents: [],
-        ignoredSends: ignoreSends, sendClicks: 0, typedAt: 0, attachedAt: 0,
+        ignoredSends: ignoreSends, sendClicks: 0, typedAt: 0, attachedAt: 0, joined: [],
     };
     // The preview of an attached image is rendered a moment after the image was handed over
-    const visibleChips = () => state.chips > 0 && state.now >= state.attachedAt + chipDelay ? state.chips : 0;
+    const visibleChips = () => Array.from({length: state.chips}, (_, i) => state.attachedAt + chipDelay + i * pieceDelay)
+        .filter(shownAt => state.now >= shownAt).length;
     const wake = () => {for (const observer of [...observers]) observer.callback();};
     class MutationObserver {
         constructor(callback) {this.callback = callback;}
@@ -56,12 +59,12 @@ function harness({
     const element = (extra = {}) => Object.assign({
         getBoundingClientRect: () => ({width: 10, height: 10}),
         getAttribute: () => null, hasAttribute: () => false,
-        matches: () => true, querySelector: () => null, closest: () => null,
+        matches: () => true, querySelector: () => null, closest: () => null, contains: () => false,
         className: '', classList: {contains: () => false}, focus() {}, dispatchEvent() {wake(); return true;},
     }, extra);
     const addAttachment = () => {
         if (state.chips === 0) state.attachedAt = state.now;
-        state.chips++;
+        state.chips += state.filesSeen.length;
     };
 
     const editor = element({textContent: '', focus() {state.focused = true;}});
@@ -93,6 +96,15 @@ function harness({
         wake();
         return true;
     };
+
+    const others = otherInputs.map(input => element({
+        ...input, getAttribute: name => name === 'accept' ? input.accept : null,
+        dispatchEvent(ev) {
+            if (ev.type === 'change') {input.files = this.files; state.filesSeen = this.files; addAttachment();}
+            wake();
+            return true;
+        },
+    }));
 
     const trigger = element();
     Object.defineProperty(trigger, 'disabled', {get: () => state.triggerDisabled});
@@ -137,7 +149,10 @@ function harness({
     document.documentElement = {};
     document.body = {appendChild(node) {state.toasts.push(node.textContent);}};
     document.getElementById = () => null;
-    document.createElement = () => ({style: {}, remove() {}});
+    document.createElement = name => name === 'canvas' ? {
+        getContext() {return {drawImage: (bitmap, x, y) => state.joined.push([bitmap.name, x, y])};},
+        toBlob(callback, type) {callback({name: 'joined', type, width: this.width, height: this.height});},
+    } : {style: {}, remove() {}};
     document.querySelector = selector => {
         if ((selector.includes('.is-temporary-chat') || selector.includes('incognito-frame')) && state.active) return tempChat;
         if (state.uploading && (selector.includes('mat-spinner') || selector.includes('progressbar'))) return element();
@@ -148,7 +163,7 @@ function harness({
     };
     document.querySelectorAll = selector => {
         assert.doesNotMatch(selector, /mode-option|bard-mode|menuitem|side-nav|hamburger/i);
-        if (selector === 'input[type="file"]') return state.inputPresent ? [fileInput] : [];
+        if (selector === 'input[type="file"]') return state.inputPresent ? [...others, fileInput] : [];
         if (selector.startsWith('img[src^="blob:"]')) return [];
         // The selector of the stop button, the one of Gemini names the send button as well
         if (selector.includes('.stop-button') || selector.includes('중지')) return [];
@@ -192,7 +207,7 @@ function harness({
     const context = vm.createContext({
         document, window, MutationObserver, queueMicrotask, URL, URLSearchParams, console, atob, Uint8Array,
         Event: Event_, InputEvent: Event_, ClipboardEvent: Event_, DragEvent: Event_, KeyboardEvent: Event_,
-        File, DataTransfer, ClipboardItem,
+        File, DataTransfer, ClipboardItem, createImageBitmap: async file => ({name: file.name, width: 1000, height: 2080}),
         navigator: {clipboard: {async write(items) {
             if (!clipboard) throw new Error('not allowed');
             state.clipboardItems = items;
@@ -671,4 +686,92 @@ test('claude reopens the page in incognito mode once before attaching', async ()
     assert.equal(h.getPendingTask(), TASK_ID);
     assert.equal(h.state.changes, 0);
     assert.equal(h.state.sends, 0);
+});
+
+const makePieces = count => ({
+    question: '', pieces: Array.from({length: count}, (_, i) => ({
+        imageDataUrl: PNG, mimeType: 'image/png', filename: `selection-search-capture-0${i + 1}.png`, top: i * 1960,
+    })),
+});
+
+test('the pieces of a long image are attached together and in order', async () => {
+    for (const site of [{}, {url: `https://claude.ai/new?ss_task=${TASK_ID}&incognito=true`, active: true, hasInput: true, inputAccept: CLAUDE_ACCEPT}]) {
+        const h = harness({...site, task: {...makePieces(3), question: 'summarize'}});
+        await h.start();
+        await h.settle();
+        await h.ready();
+
+        assert.equal(h.state.changes, 1);
+        assert.deepEqual(h.fileInput.files.map(file => file.name),
+            ['selection-search-capture-01.png', 'selection-search-capture-02.png', 'selection-search-capture-03.png']);
+        assert.equal(h.state.sends, 1);
+        assert.equal(h.state.sentText, 'summarize');
+        assert.equal(h.state.sentWithImages, 3);
+    }
+});
+
+test('the question waits until the previews of all pieces are shown', async () => {
+    const h = harness({pieceDelay: 2000, task: {...makePieces(3), question: 'hi'}});
+    await h.start();
+    await h.settle();
+    await h.ready();
+    assert.equal(h.state.sends, 0);
+    await h.advance(2000);
+    await h.settle();
+    assert.equal(h.state.sends, 0);
+    await h.advance(2000);
+    await h.settle();
+    assert.equal(h.state.sends, 1);
+});
+
+test('previews that never show up do not hold the question back for ever', async () => {
+    const h = harness({pieceDelay: 1e9, task: {...makePieces(3), question: 'hi'}});
+    await h.start();
+    await h.settle();
+    await h.advance(20900);
+    await h.settle();
+    assert.equal(h.state.sends, 0);
+    await h.advance(200);
+    await h.settle();
+    assert.equal(h.state.sends, 1);
+});
+
+test('when the pieces can not be attached they are joined again for the clipboard', async () => {
+    const h = harness({hasTrigger: false, works: {input: false, paste: false, drop: false}, task: makePieces(3)});
+    await h.start();
+    for (let i = 0; i < 4; i++) {
+        await h.settle();
+        await h.advance(6001);
+    }
+    await h.settle();
+    await h.drain();
+
+    assert.equal(h.getState(), 'FAILED');
+    assert.deepEqual(h.state.joined, [
+        ['selection-search-capture-01.png', 0, 0], ['selection-search-capture-02.png', 0, 1960], ['selection-search-capture-03.png', 0, 3920],
+    ]);
+    const copied = h.state.clipboardItems[0].items['image/png'];
+    assert.deepEqual([copied.type, copied.width, copied.height], ['image/png', 1000, 3920 + 2080]);
+    assert.equal(h.state.toasts.at(-1), 'ai_chat_attach_failed:Gemini capture_copied_hint');
+});
+
+test('gemini: the pieces go to the input for several files, a single image to the one for images', async () => {
+    // Seen on 2026-12-30. The input of the harness is the one for images, it takes a single file
+    const any = {multiple: true, accept: ''};
+    const pieces = harness({otherInputs: [any], task: {...makePieces(3), question: 'hi'}});
+    await pieces.start();
+    await pieces.settle();
+    await pieces.ready();
+    assert.equal(any.files.length, 3);
+    assert.equal(pieces.state.changes, 0);
+    assert.equal(pieces.state.sentWithImages, 3);
+
+    const unused = {multiple: true, accept: ''};
+    const single = harness({otherInputs: [unused], task: makeTask({question: 'hi'})});
+    await single.start();
+    await single.settle();
+    await single.ready();
+    assert.equal(unused.files, undefined);
+    assert.equal(single.state.changes, 1);
+    assert.equal(single.state.sends, 1);
 });
